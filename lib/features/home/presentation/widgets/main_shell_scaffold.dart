@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/notifications/notification_providers.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/glass_bottom_nav_bar.dart';
 import '../../../auth/providers/auth_providers.dart';
@@ -45,9 +46,18 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold> {
 
   @override
   Widget build(BuildContext context) {
+    final uid = ref.watch(authStateProvider).valueOrNull?.uid;
     final userDoc = ref.watch(currentUserDocumentProvider);
     final activePairId =
         userDoc.valueOrNull?.data()?['activePairId'] as String?;
+
+    if (uid != null && uid.isNotEmpty) {
+      Future.microtask(
+        () => ref
+            .read(notificationServiceProvider)
+            .syncRealtimeListeners(uid: uid, pairId: activePairId),
+      );
+    }
 
     if (activePairId != null &&
         activePairId.isNotEmpty &&

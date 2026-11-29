@@ -70,7 +70,9 @@ android {
             } else {
                 // Keep local release builds explicit: never silently ship with debug keys.
                 signingConfig = signingConfigs.getByName("debug")
-                println("WARNING: android/key.properties is missing; release uses debug signing for local development only.")
+                if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
+                    println("WARNING: android/key.properties is missing; release uses debug signing for local development only.")
+                }
             }
         }
     }

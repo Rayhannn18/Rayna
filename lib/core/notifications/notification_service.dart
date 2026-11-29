@@ -9,7 +9,10 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../features/mood/data/mood_config.dart';
+import '../../features/mood/data/mood_history_model.dart';
 import '../../firebase_options.dart';
+import '../widgets/home_widget_bridge.dart';
 import 'notification_action_handler.dart';
 import 'notification_preferences.dart';
 
@@ -102,6 +105,17 @@ class NotificationService {
   StreamSubscription<String>? _tokenSubscription;
   StreamSubscription<RemoteMessage>? _messageSubscription;
   StreamSubscription<RemoteMessage>? _openedSubscription;
+
+  // Real-time Firestore notification listeners (works on Spark plan too)
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _requestsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _momentsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _moodsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _messagesSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _speedAlertsSub;
+  String? _listeningUid;
+  String? _listeningPairId;
+  final Set<String> _dispatchedEventIds = <String>{};
+
   bool initialized = false;
   bool _localInitialized = false;
 
@@ -416,6 +430,13 @@ class NotificationService {
 
       final details = NotificationDetails(android: androidDetails);
       final eventKey = (data['eventId'] as String?) ?? '${type}_$title';
+      if ((data['eventId'] as String?)?.isNotEmpty == true) {
+        if (_dispatchedEventIds.contains(eventKey)) return;
+        _dispatchedEventIds.add(eventKey);
+        if (_dispatchedEventIds.length > 200) {
+          _dispatchedEventIds.remove(_dispatchedEventIds.first);
+        }
+      }
       final id = eventKey.hashCode & 0x7fffffff;
 
       await localNotifications.show(
@@ -629,7 +650,269 @@ class NotificationService {
     }
   }
 
+  /// Starts real-time Firestore listeners for incoming partner activities so
+  /// notifications appear automatically without requiring manual Test taps
+  /// (and without double-notifying if Cloud Functions FCM is also deployed).
+  Future<void> syncRealtimeListeners({
+    required String? uid,
+    required String? pairId,
+  }) async {
+    if (kIsWeb) return;
+    if (uid == null || uid.isEmpty) {
+      await stopRealtimeListeners();
+      return;
+    }
+
+    await initializeLocalOnly();
+
+    // 1. Incoming connection requests listener (per user)
+    if (_listeningUid != uid) {
+      await _requestsSub?.cancel();
+      _listeningUid = uid;
+      bool initialRequestsLoaded = false;
+      _requestsSub = firestore
+          .collection('connectionRequests')
+          .where('toUid', isEqualTo: uid)
+          .snapshots()
+          .listen((snapshot) {
+            if (!initialRequestsLoaded) {
+              initialRequestsLoaded = true;
+              return;
+            }
+            for (final change in snapshot.docChanges) {
+              if (change.type != DocumentChangeType.added) continue;
+              final d = change.doc.data();
+              if (d == null || d['status'] != 'pending') continue;
+              final sender =
+                  (d['fromDisplayName'] as String?)?.trim().isNotEmpty == true
+                  ? (d['fromDisplayName'] as String).trim()
+                  : (d['fromUsername'] as String?) ?? 'Someone';
+              displayNotificationFromData({
+                'type': 'connection_request',
+                'eventId': 'req_${change.doc.id}',
+                'requestId': change.doc.id,
+                'senderUid': d['fromUid'] ?? '',
+                'title': 'Rayna · Connection Request',
+                'body': '$sender wants to connect with you ❤️',
+              });
+            }
+          }, onError: (_) {});
+    }
+
+    // 2. Pair-scoped listeners (Moments, Moods, Messages, Speed Alerts)
+    final cleanPairId = pairId?.trim() ?? '';
+    if (cleanPairId.isEmpty) {
+      await _cancelPairListeners();
+      return;
+    }
+    if (_listeningPairId == cleanPairId) return;
+
+    await _cancelPairListeners();
+    _listeningPairId = cleanPairId;
+
+    // Moments listener
+    bool initialMomentsLoaded = false;
+    _momentsSub = firestore
+        .collection('pairs')
+        .doc(cleanPairId)
+        .collection('moments')
+        .orderBy('createdAt', descending: true)
+        .limit(10)
+        .snapshots()
+        .listen((snapshot) {
+          // Always sync the latest ready moment to the Locket-style Photo Widget
+          for (final doc in snapshot.docs) {
+            final latest = doc.data();
+            if (latest['status'] == 'ready') {
+              final sender =
+                  (latest['senderName'] as String?)?.trim().isNotEmpty == true
+                  ? (latest['senderName'] as String).trim()
+                  : 'Partner';
+              final caption = (latest['caption'] as String?)?.trim() ?? '';
+              final ts = latest['createdAt'] as Timestamp?;
+              final timeLabel = ts != null
+                  ? MoodHistoryEntry.formatLocalTime(ts.toDate())
+                  : 'Just now';
+              HomeWidgetBridge.updateMomentWidget(
+                senderName: sender,
+                caption: caption,
+                timeLabel: timeLabel,
+                imageUrl: latest['downloadUrl'] as String?,
+              );
+              break;
+            }
+          }
+
+          if (!initialMomentsLoaded) {
+            initialMomentsLoaded = true;
+            return;
+          }
+          for (final change in snapshot.docChanges) {
+            if (change.type != DocumentChangeType.added) continue;
+            final d = change.doc.data();
+            if (d == null || d['senderUid'] == uid || d['status'] != 'ready') {
+              continue;
+            }
+            final sender =
+                (d['senderName'] as String?)?.trim().isNotEmpty == true
+                ? (d['senderName'] as String).trim()
+                : 'Your partner';
+            final caption = (d['caption'] as String?)?.trim() ?? '';
+            displayNotificationFromData({
+              'type': 'moment',
+              'eventId': 'moment_${change.doc.id}',
+              'momentId': change.doc.id,
+              'pairId': cleanPairId,
+              'senderUid': d['senderUid'] ?? '',
+              'imageUrl': d['downloadUrl'] ?? '',
+              'title': 'Rayna · New Moment',
+              'body': caption.isNotEmpty
+                  ? '$sender sent you a moment ❤️ "$caption"'
+                  : '$sender sent you a moment ❤️',
+            });
+          }
+        }, onError: (_) {});
+
+    // Mood History listener (also keeps Rayna Mood Widget synced in real-time)
+    bool initialMoodsLoaded = false;
+    _moodsSub = firestore
+        .collection('pairs')
+        .doc(cleanPairId)
+        .collection('moodHistory')
+        .orderBy('createdAt', descending: true)
+        .limit(10)
+        .snapshots()
+        .listen((snapshot) {
+          // Always sync the latest mood check-in to the Mood Home Widget
+          if (snapshot.docs.isNotEmpty) {
+            final entry = MoodHistoryEntry.fromFirestore(snapshot.docs.first);
+            HomeWidgetBridge.updateMoodWidget(
+              emoji: entry.emoji.isNotEmpty
+                  ? entry.emoji
+                  : MoodConfig.emojiFor(entry.mood),
+              category: entry.category,
+              subtitle: entry.subtitle(currentUid: uid),
+              note: entry.note,
+              timeLabel: entry.formattedTime(),
+            );
+          }
+
+          if (!initialMoodsLoaded) {
+            initialMoodsLoaded = true;
+            return;
+          }
+          for (final change in snapshot.docChanges) {
+            if (change.type != DocumentChangeType.added) continue;
+            final d = change.doc.data();
+            if (d == null || d['uid'] == uid) continue;
+            final sender =
+                (d['displayName'] as String?)?.trim().isNotEmpty == true
+                ? (d['displayName'] as String).trim()
+                : 'Your partner';
+            final mood = d['mood'] ?? 'Updated';
+            final emoji = d['emoji'] ?? '✨';
+            final note = (d['note'] as String?)?.trim() ?? '';
+            displayNotificationFromData({
+              'type': 'mood',
+              'eventId': 'mood_${change.doc.id}',
+              'moodHistoryId': change.doc.id,
+              'pairId': cleanPairId,
+              'senderUid': d['uid'] ?? '',
+              'title': 'Rayna · Mood Update',
+              'body': note.isNotEmpty
+                  ? '$sender is feeling $mood $emoji — "$note"'
+                  : '$sender is feeling $mood $emoji',
+            });
+          }
+        }, onError: (_) {});
+
+    // Chat Messages listener
+    bool initialMessagesLoaded = false;
+    _messagesSub = firestore
+        .collection('pairs')
+        .doc(cleanPairId)
+        .collection('messages')
+        .orderBy('createdAt', descending: true)
+        .limit(10)
+        .snapshots()
+        .listen((snapshot) {
+          if (!initialMessagesLoaded) {
+            initialMessagesLoaded = true;
+            return;
+          }
+          for (final change in snapshot.docChanges) {
+            if (change.type != DocumentChangeType.added) continue;
+            final d = change.doc.data();
+            if (d == null || d['senderUid'] == uid) continue;
+            final sender =
+                (d['senderName'] as String?)?.trim().isNotEmpty == true
+                ? (d['senderName'] as String).trim()
+                : 'Your partner';
+            displayNotificationFromData({
+              'type': 'message',
+              'eventId': 'msg_${change.doc.id}',
+              'pairId': cleanPairId,
+              'senderUid': d['senderUid'] ?? '',
+              'title': 'Rayna · $sender',
+              'body': (d['text'] as String?) ?? 'Sent you a message.',
+            });
+          }
+        }, onError: (_) {});
+
+    // Speed Alerts listener
+    bool initialSpeedLoaded = false;
+    _speedAlertsSub = firestore
+        .collection('pairs')
+        .doc(cleanPairId)
+        .collection('speedAlerts')
+        .orderBy('createdAt', descending: true)
+        .limit(5)
+        .snapshots()
+        .listen((snapshot) {
+          if (!initialSpeedLoaded) {
+            initialSpeedLoaded = true;
+            return;
+          }
+          for (final change in snapshot.docChanges) {
+            if (change.type != DocumentChangeType.added) continue;
+            final d = change.doc.data();
+            if (d == null || d['uid'] == uid) continue;
+            final speed = ((d['speedKmh'] as num?) ?? 80).round();
+            displayNotificationFromData({
+              'type': 'speed_alert',
+              'eventId': 'speed_${change.doc.id}',
+              'speedAlertId': change.doc.id,
+              'pairId': cleanPairId,
+              'senderUid': d['uid'] ?? '',
+              'title': '⚠️ Rayna · Speed Alert',
+              'body':
+                  "Your partner's location speed is detected at $speed km/h. Please remind them to slow down and stay safe.",
+            });
+          }
+        }, onError: (_) {});
+  }
+
+  Future<void> _cancelPairListeners() async {
+    _listeningPairId = null;
+    await _momentsSub?.cancel();
+    await _moodsSub?.cancel();
+    await _messagesSub?.cancel();
+    await _speedAlertsSub?.cancel();
+    _momentsSub = null;
+    _moodsSub = null;
+    _messagesSub = null;
+    _speedAlertsSub = null;
+  }
+
+  Future<void> stopRealtimeListeners() async {
+    _listeningUid = null;
+    await _requestsSub?.cancel();
+    _requestsSub = null;
+    await _cancelPairListeners();
+  }
+
   Future<void> dispose() async {
+    await stopRealtimeListeners();
     await _tokenSubscription?.cancel();
     await _messageSubscription?.cancel();
     await _openedSubscription?.cancel();
