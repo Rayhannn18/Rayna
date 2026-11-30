@@ -16,11 +16,15 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../auth/providers/auth_providers.dart';
 import '../../../pairing/providers/pairing_providers.dart';
 import '../../providers/map_providers.dart';
+import '../../services/location_service.dart';
+import '../../services/map_reaction_service.dart';
 import '../../services/speed_monitor_service.dart';
 import '../../utils/marker_generator.dart';
+import '../widgets/location_permission_sheet.dart';
 import '../widgets/map_bottom_panel.dart';
 import '../widgets/map_controls.dart';
 import '../widgets/map_header.dart';
+import '../widgets/map_reaction_overlay.dart';
 
 /// Full-screen interactive map page for Rayna Live Location.
 class LiveLocationPage extends ConsumerStatefulWidget {
@@ -30,108 +34,363 @@ class LiveLocationPage extends ConsumerStatefulWidget {
   ConsumerState<LiveLocationPage> createState() => _LiveLocationPageState();
 }
 
-class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
+class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   GoogleMapController? _mapController;
   StreamSubscription<Position>? _positionSubscription;
   StreamSubscription<BatteryState>? _batterySubscription;
+  StreamSubscription<List<MapReactionEvent>>? _reactionSubscription;
   Timer? _batteryPeriodicTimer;
 
   // Initial fallback target (Indonesia)
   static const LatLng _initialPosition = LatLng(-6.2088, 106.8456);
   static const double _defaultZoom = 15.0;
 
+  // Smooth avatar marker animations
+  late final AnimationController _userAnimController;
+  late final AnimationController _partnerAnimController;
+  LatLng? _userAnimFrom;
+  LatLng? _userAnimTo;
   LatLng? _currentLatLng;
+  DateTime? _lastAcceptedFixTime;
+  double _myHeading = 0.0;
+
+  LatLng? _partnerAnimFrom;
+  LatLng? _partnerAnimTo;
+  LatLng? _animatedPartnerLatLng;
+  LatLng? _lastSyncedPartnerTarget;
+
+  // Marker icon caches (including speed badge label)
   BitmapDescriptor? _userMarkerIcon;
   BitmapDescriptor? _partnerMarkerIcon;
-  String? _cachedUserName;
-  String? _cachedUserPhoto;
-  String? _cachedPartnerName;
-  String? _cachedPartnerPhoto;
+  String? _cachedUserKey;
+  String? _cachedPartnerKey;
 
   bool _hasCenteredOnUser = false;
-  bool _permissionDenied = false;
+  LocationPermissionState _permissionState = LocationPermissionState.denied;
+  bool _hasPromptedAlwaysThisSession = false;
+  bool _awaitingSettingsReturn = false;
 
   // Device Battery Status
   int _myBatteryLevel = 100;
   bool _isMyCharging = false;
 
-  // Movement Trails (Phase 7)
+  // Movement Trails
   final List<LatLng> _myTrail = [];
   final List<LatLng> _partnerTrail = [];
   bool _isTrailVisible = true;
 
-  // Speed Alert Monitor (80 km/h sustained + 70 km/h hysteresis)
+  // Speed Smoother & 80 km/h Speed Alert Monitor
+  final SpeedSmoother _speedSmoother = SpeedSmoother();
   final SpeedMonitorService _speedMonitor = SpeedMonitorService();
+  double? _mySmoothedSpeedKmh;
 
-  // Local state toggles (sharing controls)
-  final bool _isSharingLocation = true;
+  // Sharing controls
+  bool _isSharingLocation = true;
   final bool _isSharingBattery = true;
+
+  // Real-Time Map Reactions
+  final MapReactionService _mapReactionService = MapReactionService();
+  final DateTime _mapSessionStartedAt = DateTime.now();
+  final Set<String> _shownReactionIds = {};
+  final List<FloatingMapReaction> _floatingReactions = [];
+  final math.Random _rng = math.Random();
+  String? _subscribedReactionPairId;
+  bool _showReactionPicker = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    _userAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    )..addListener(_onUserAnimTick);
+
+    _partnerAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 750),
+    )..addListener(_onPartnerAnimTick);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initLocationTracking();
+      _initLocationTracking(promptAlwaysIfNeeded: true);
       _initBatteryTracking();
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _userAnimController.dispose();
+    _partnerAnimController.dispose();
     _positionSubscription?.cancel();
     _batterySubscription?.cancel();
+    _reactionSubscription?.cancel();
     _batteryPeriodicTimer?.cancel();
     _mapController?.dispose();
     super.dispose();
   }
 
-  /// Initialize GPS location tracking and custom avatar marker
-  Future<void> _initLocationTracking() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _awaitingSettingsReturn) {
+      _awaitingSettingsReturn = false;
+      _recheckPermissionAfterResume();
+    }
+  }
+
+  void _onUserAnimTick() {
+    if (_userAnimFrom == null || _userAnimTo == null) return;
+    final t = Curves.easeOutCubic.transform(_userAnimController.value);
+    final lat =
+        _userAnimFrom!.latitude +
+        (_userAnimTo!.latitude - _userAnimFrom!.latitude) * t;
+    final lng =
+        _userAnimFrom!.longitude +
+        (_userAnimTo!.longitude - _userAnimFrom!.longitude) * t;
+    if (mounted) {
+      setState(() {
+        _currentLatLng = LatLng(lat, lng);
+      });
+    }
+  }
+
+  void _onPartnerAnimTick() {
+    if (_partnerAnimFrom == null || _partnerAnimTo == null) return;
+    final t = Curves.easeOutCubic.transform(_partnerAnimController.value);
+    final lat =
+        _partnerAnimFrom!.latitude +
+        (_partnerAnimTo!.latitude - _partnerAnimFrom!.latitude) * t;
+    final lng =
+        _partnerAnimFrom!.longitude +
+        (_partnerAnimTo!.longitude - _partnerAnimFrom!.longitude) * t;
+    if (mounted) {
+      setState(() {
+        _animatedPartnerLatLng = LatLng(lat, lng);
+      });
+    }
+  }
+
+  void _animateUserMarkerTo(LatLng target) {
+    if (_currentLatLng == null) {
+      setState(() => _currentLatLng = target);
+      return;
+    }
+    _userAnimFrom = _currentLatLng;
+    _userAnimTo = target;
+    _userAnimController.forward(from: 0.0);
+  }
+
+  void _animatePartnerMarkerTo(LatLng target) {
+    if (_lastSyncedPartnerTarget != null &&
+        (_lastSyncedPartnerTarget!.latitude - target.latitude).abs() < 1e-6 &&
+        (_lastSyncedPartnerTarget!.longitude - target.longitude).abs() < 1e-6) {
+      return;
+    }
+    _lastSyncedPartnerTarget = target;
+
+    if (_animatedPartnerLatLng == null) {
+      _animatedPartnerLatLng = target;
+      return;
+    }
+
+    _partnerAnimFrom = _animatedPartnerLatLng;
+    _partnerAnimTo = target;
+    _partnerAnimController.forward(from: 0.0);
+  }
+
+  /// Re-verifies permission status automatically when returning from Android Settings.
+  Future<void> _recheckPermissionAfterResume() async {
     final locationService = ref.read(locationServiceProvider);
-    final user = ref.read(authServiceProvider).currentUser;
+    final state = await locationService.checkDetailedPermission();
+    if (!mounted) return;
+    setState(() => _permissionState = state);
 
-    // 1. Generate custom romantic avatar marker for the user
-    try {
-      final name = user?.displayName ?? 'You';
-      final marker = await MarkerGenerator.createCustomAvatarMarker(
-        imageUrl: user?.photoURL,
-        label: name,
-        borderColor: AppColors.dustyRose,
-        backgroundColor: AppColors.softIvory,
-        textColor: AppColors.charcoal,
-      );
-      if (mounted) {
-        setState(() => _userMarkerIcon = marker);
+    if (state == LocationPermissionState.grantedAlways ||
+        state == LocationPermissionState.grantedWhileInUse) {
+      if (_isSharingLocation) {
+        await _startLocationStream();
       }
-    } catch (_) {}
+      if (state == LocationPermissionState.grantedAlways && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Izin lokasi sepanjang waktu aktif!'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    }
+  }
 
-    // 2. Request GPS permission and fetch initial fix
-    final hasPermission = await locationService.checkAndRequestPermission();
-    if (!hasPermission) {
-      if (mounted) {
-        setState(() => _permissionDenied = true);
+  /// Initialize GPS location tracking with Allow-All-The-Time priority.
+  Future<void> _initLocationTracking({
+    bool promptAlwaysIfNeeded = false,
+  }) async {
+    final locationService = ref.read(locationServiceProvider);
+    var state = await locationService.checkDetailedPermission();
+    if (!mounted) return;
+    setState(() => _permissionState = state);
+
+    if (promptAlwaysIfNeeded &&
+        state != LocationPermissionState.grantedAlways &&
+        !_hasPromptedAlwaysThisSession) {
+      _hasPromptedAlwaysThisSession = true;
+      await _runAllowAlwaysPermissionFlow(currentState: state);
+      state = await locationService.checkDetailedPermission();
+      if (!mounted) return;
+      setState(() => _permissionState = state);
+    }
+
+    if (state == LocationPermissionState.grantedAlways ||
+        state == LocationPermissionState.grantedWhileInUse) {
+      if (_isSharingLocation) {
+        await _startLocationStream();
+      }
+    }
+  }
+
+  /// Runs the Rayna Indonesian Allow-All-The-Time guidance & Settings flow.
+  Future<void> _runAllowAlwaysPermissionFlow({
+    required LocationPermissionState currentState,
+  }) async {
+    final locationService = ref.read(locationServiceProvider);
+
+    if (currentState == LocationPermissionState.serviceDisabled) {
+      final action = await LocationPermissionSheet.show(
+        context,
+        requiresSettings: true,
+        isLocationServiceDisabled: true,
+      );
+      if (action == LocationPermissionSheetAction.openSettings) {
+        _awaitingSettingsReturn = true;
+        await locationService.openLocationSettings();
       }
       return;
     }
 
-    if (mounted) {
-      setState(() => _permissionDenied = false);
+    if (currentState == LocationPermissionState.denied) {
+      final action = await LocationPermissionSheet.show(
+        context,
+        requiresSettings: false,
+      );
+      if (action != LocationPermissionSheetAction.requestPermission) return;
+
+      final afterReq = await locationService.requestAlwaysPermission();
+      if (!mounted) return;
+      setState(() => _permissionState = afterReq);
+
+      if (afterReq == LocationPermissionState.grantedAlways) return;
+
+      // On Android 11+, guide user to Settings to upgrade While-In-Use -> Always
+      if (afterReq == LocationPermissionState.grantedWhileInUse ||
+          afterReq == LocationPermissionState.deniedForever) {
+        final settingsAction = await LocationPermissionSheet.show(
+          context,
+          requiresSettings: true,
+        );
+        if (settingsAction == LocationPermissionSheetAction.openSettings) {
+          _awaitingSettingsReturn = true;
+          await locationService.openAppSettings();
+        }
+      }
+      return;
     }
+
+    // Already whileInUse or deniedForever -> guide directly to App Settings
+    if (currentState == LocationPermissionState.grantedWhileInUse ||
+        currentState == LocationPermissionState.deniedForever) {
+      final action = await LocationPermissionSheet.show(
+        context,
+        requiresSettings: true,
+      );
+      if (action == LocationPermissionSheetAction.openSettings) {
+        _awaitingSettingsReturn = true;
+        await locationService.openAppSettings();
+      }
+    }
+  }
+
+  Future<void> _startLocationStream() async {
+    final locationService = ref.read(locationServiceProvider);
 
     final initialFix = await locationService.getCurrentPosition();
     if (initialFix != null && mounted) {
-      _handleNewPosition(initialFix, animateCamera: true);
+      _handleNewPosition(initialFix, animateCamera: !_hasCenteredOnUser);
     }
 
-    // 3. Start real-time position stream
-    _positionSubscription?.cancel();
-    _positionSubscription = locationService.getPositionStream().listen((
-      position,
-    ) {
+    await _positionSubscription?.cancel();
+    _positionSubscription = locationService
+        .getPositionStream(enableForegroundService: _isSharingLocation)
+        .listen((position) {
+          if (mounted && _isSharingLocation) {
+            _handleNewPosition(position, animateCamera: !_hasCenteredOnUser);
+          }
+        }, onError: (_) {});
+  }
+
+  /// Toggles live location sharing ON/OFF with explicit user control.
+  Future<void> _toggleLocationSharing() async {
+    final locationService = ref.read(locationServiceProvider);
+    final userDoc = ref.read(currentUserDocumentProvider);
+    final activePairId =
+        userDoc.valueOrNull?.data()?['activePairId'] as String?;
+    final uid = ref.read(authServiceProvider).currentUser?.uid;
+
+    if (_isSharingLocation) {
+      // Stop sharing completely + stop foreground service stream
+      await _positionSubscription?.cancel();
+      _positionSubscription = null;
+      _speedSmoother.reset();
       if (mounted) {
-        _handleNewPosition(position, animateCamera: !_hasCenteredOnUser);
+        setState(() {
+          _isSharingLocation = false;
+          _mySmoothedSpeedKmh = null;
+        });
       }
-    }, onError: (_) {});
+      if (activePairId != null && activePairId.isNotEmpty && uid != null) {
+        await locationService.setSharingStatus(
+          pairId: activePairId,
+          uid: uid,
+          isSharing: false,
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Berbagi lokasi dijeda (Location Paused).'),
+          ),
+        );
+      }
+      return;
+    }
+
+    // Turning sharing back ON -> verify permission first
+    final state = await locationService.checkDetailedPermission();
+    if (!mounted) return;
+    setState(() => _permissionState = state);
+
+    if (state != LocationPermissionState.grantedAlways &&
+        state != LocationPermissionState.grantedWhileInUse) {
+      await _runAllowAlwaysPermissionFlow(currentState: state);
+      final rechecked = await locationService.checkDetailedPermission();
+      if (!mounted) return;
+      setState(() => _permissionState = rechecked);
+      if (rechecked != LocationPermissionState.grantedAlways &&
+          rechecked != LocationPermissionState.grantedWhileInUse) {
+        return;
+      }
+    }
+
+    setState(() => _isSharingLocation = true);
+    if (activePairId != null && activePairId.isNotEmpty && uid != null) {
+      await locationService.setSharingStatus(
+        pairId: activePairId,
+        uid: uid,
+        isSharing: true,
+      );
+    }
+    await _startLocationStream();
   }
 
   /// Initialize device battery monitoring & listeners
@@ -200,29 +459,53 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
   }
 
   void _handleNewPosition(Position position, {bool animateCamera = false}) {
-    final latLng = LatLng(position.latitude, position.longitude);
-    setState(() {
-      _currentLatLng = latLng;
+    final now = DateTime.now();
+    final accepted = GpsNoiseFilter.shouldAccept(
+      previousLat: _currentLatLng?.latitude,
+      previousLng: _currentLatLng?.longitude,
+      previousTime: _lastAcceptedFixTime,
+      newLat: position.latitude,
+      newLng: position.longitude,
+      newTime: now,
+      accuracyMeters: position.accuracy,
+    );
+    if (!accepted) return;
 
-      // Update movement trail (keep last 25 significant points)
-      if (_myTrail.isEmpty) {
+    final latLng = LatLng(position.latitude, position.longitude);
+    final smoothedSpeed = _speedSmoother.addSampleMetersPerSecond(
+      position.speed,
+    );
+    final effectiveHeading =
+        (smoothedSpeed != null &&
+            smoothedSpeed >= 3.0 &&
+            position.heading >= 0 &&
+            position.heading <= 360)
+        ? position.heading
+        : 0.0;
+
+    _lastAcceptedFixTime = now;
+    _mySmoothedSpeedKmh = smoothedSpeed;
+    _myHeading = effectiveHeading;
+
+    // Update movement trail (keep last 25 significant points)
+    if (_myTrail.isEmpty) {
+      _myTrail.add(latLng);
+    } else {
+      final dist = Geolocator.distanceBetween(
+        _myTrail.last.latitude,
+        _myTrail.last.longitude,
+        latLng.latitude,
+        latLng.longitude,
+      );
+      if (dist >= 10.0) {
         _myTrail.add(latLng);
-      } else {
-        final dist = Geolocator.distanceBetween(
-          _myTrail.last.latitude,
-          _myTrail.last.longitude,
-          latLng.latitude,
-          latLng.longitude,
-        );
-        if (dist >= 10.0) {
-          _myTrail.add(latLng);
-          if (_myTrail.length > 25) {
-            _myTrail.removeAt(0);
-          }
+        if (_myTrail.length > 25) {
+          _myTrail.removeAt(0);
         }
       }
-    });
+    }
 
+    _animateUserMarkerTo(latLng);
     ref.read(currentUserPositionProvider.notifier).state = position;
 
     // Sync to Firestore if sharing is enabled
@@ -243,6 +526,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
             uid: uid,
             position: position,
             isSharing: _isSharingLocation,
+            smoothedSpeedKmh: smoothedSpeed,
             trail: trailData,
           );
 
@@ -283,14 +567,97 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
     }
   }
 
-  Future<void> _updateUserMarker(String name, String? photoUrl) async {
-    if (_userMarkerIcon != null &&
-        _cachedUserName == name &&
-        _cachedUserPhoto == photoUrl) {
+  /// Subscribes to live Map Reactions when paired (ignores expired/old events).
+  void _ensureReactionSubscription(String? pairId, String? currentUid) {
+    if (pairId == _subscribedReactionPairId) return;
+    _reactionSubscription?.cancel();
+    _subscribedReactionPairId = pairId;
+    if (pairId == null || pairId.isEmpty) return;
+
+    _reactionSubscription = _mapReactionService.reactionsStream(pairId).listen((
+      events,
+    ) {
+      final fresh = MapReactionEvent.filterFresh(
+        events: events,
+        now: DateTime.now(),
+        sessionStartedAt: _mapSessionStartedAt,
+        alreadyShownIds: _shownReactionIds,
+      );
+      if (fresh.isEmpty || !mounted) return;
+
+      for (final event in fresh) {
+        _shownReactionIds.add(event.id);
+        final isMe = event.senderId == currentUid;
+        _enqueueFloatingReaction(
+          keyId: event.id,
+          emoji: event.emoji,
+          senderLabel: isMe ? 'Kamu' : event.senderName,
+          isFromMe: isMe,
+        );
+      }
+    }, onError: (_) {});
+  }
+
+  void _enqueueFloatingReaction({
+    required String keyId,
+    required String emoji,
+    required String senderLabel,
+    required bool isFromMe,
+  }) {
+    final horizontalOffset = (_rng.nextDouble() * 140.0) - 70.0;
+    setState(() {
+      _floatingReactions.add(
+        FloatingMapReaction(
+          keyId: keyId,
+          emoji: emoji,
+          senderLabel: senderLabel,
+          isFromMe: isFromMe,
+          horizontalOffset: horizontalOffset,
+        ),
+      );
+      if (_floatingReactions.length > 10) {
+        _floatingReactions.removeAt(0);
+      }
+    });
+  }
+
+  Future<void> _sendMapReaction({
+    required String pairId,
+    required String partnerUid,
+    required String myName,
+    required String emoji,
+  }) async {
+    setState(() => _showReactionPicker = false);
+    final localId = 'local_${DateTime.now().microsecondsSinceEpoch}';
+    _shownReactionIds.add(localId);
+    _enqueueFloatingReaction(
+      keyId: localId,
+      emoji: emoji,
+      senderLabel: 'Kamu',
+      isFromMe: true,
+    );
+
+    final docId = await _mapReactionService.sendReaction(
+      pairId: pairId,
+      receiverId: partnerUid,
+      emoji: emoji,
+      senderName: myName,
+    );
+    if (docId != null) {
+      _shownReactionIds.add(docId);
+    }
+  }
+
+  Future<void> _updateUserMarker(
+    String name,
+    String? photoUrl,
+    String? speedLabel,
+  ) async {
+    final key = '$name|$photoUrl|$speedLabel';
+    if (_userMarkerIcon != null && _cachedUserKey == key) {
       return;
     }
-    _cachedUserName = name;
-    _cachedUserPhoto = photoUrl;
+    _cachedUserKey = key;
 
     try {
       final icon = await MarkerGenerator.createCustomAvatarMarker(
@@ -300,6 +667,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
         backgroundColor: AppColors.softIvory,
         textColor: AppColors.charcoal,
         size: 64.0,
+        speedLabel: speedLabel,
       );
       if (mounted) {
         setState(() => _userMarkerIcon = icon);
@@ -307,23 +675,26 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
     } catch (_) {}
   }
 
-  Future<void> _updatePartnerMarker(String name, String? photoUrl) async {
-    if (_partnerMarkerIcon != null &&
-        _cachedPartnerName == name &&
-        _cachedPartnerPhoto == photoUrl) {
+  Future<void> _updatePartnerMarker(
+    String name,
+    String? photoUrl,
+    String? speedLabel,
+  ) async {
+    final key = '$name|$photoUrl|$speedLabel';
+    if (_partnerMarkerIcon != null && _cachedPartnerKey == key) {
       return;
     }
-    _cachedPartnerName = name;
-    _cachedPartnerPhoto = photoUrl;
+    _cachedPartnerKey = key;
 
     try {
       final icon = await MarkerGenerator.createCustomAvatarMarker(
         imageUrl: photoUrl,
         label: name,
-        borderColor: AppColors.success, // Romantic soft green border
+        borderColor: AppColors.success,
         backgroundColor: AppColors.softSage,
         textColor: AppColors.charcoal,
         size: 64.0,
+        speedLabel: speedLabel,
       );
       if (mounted) {
         setState(() => _partnerMarkerIcon = icon);
@@ -339,13 +710,8 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
     }
   }
 
-  void _zoomIn() {
-    _mapController?.animateCamera(CameraUpdate.zoomIn());
-  }
-
-  void _zoomOut() {
-    _mapController?.animateCamera(CameraUpdate.zoomOut());
-  }
+  void _zoomIn() => _mapController?.animateCamera(CameraUpdate.zoomIn());
+  void _zoomOut() => _mapController?.animateCamera(CameraUpdate.zoomOut());
 
   void _centerOnLocation(LatLng position) {
     _mapController?.animateCamera(
@@ -365,7 +731,6 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
       math.max(userLoc.longitude, partnerLoc.longitude),
     );
 
-    // If locations are identical or very close, just center
     if ((southwest.latitude - northeast.latitude).abs() < 0.0001 &&
         (southwest.longitude - northeast.longitude).abs() < 0.0001) {
       _centerOnLocation(userLoc);
@@ -390,41 +755,47 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
 
   Set<Marker> _buildMarkers({
     required LatLng? partnerLatLng,
-    required bool isPartnerSharing,
+    required bool isPartnerLive,
     required String partnerName,
     required double? distanceKm,
+    required String mySpeedLabel,
+    required String partnerSpeedLabel,
   }) {
     final markers = <Marker>{};
 
-    // 1. Current user marker
+    // 1. Current user marker (with heading when moving + speed badge)
     if (_currentLatLng != null) {
       markers.add(
         Marker(
           markerId: const MarkerId('current_user_marker'),
           position: _currentLatLng!,
           icon: _userMarkerIcon ?? BitmapDescriptor.defaultMarker,
-          anchor: const Offset(0.5, 1.0),
-          infoWindow: const InfoWindow(
+          anchor: const Offset(0.5, 0.78),
+          rotation: _myHeading,
+          flat: _myHeading > 0,
+          infoWindow: InfoWindow(
             title: 'You',
-            snippet: 'Your current location',
+            snippet: _isSharingLocation
+                ? 'Live • $mySpeedLabel'
+                : 'Location Paused',
           ),
         ),
       );
     }
 
-    // 2. Partner marker (only visible if partner is actively sharing)
-    if (partnerLatLng != null && isPartnerSharing) {
+    // 2. Partner marker (only visible when partner is actively sharing & fresh)
+    if (partnerLatLng != null && isPartnerLive) {
       markers.add(
         Marker(
           markerId: const MarkerId('partner_marker'),
           position: partnerLatLng,
           icon: _partnerMarkerIcon ?? BitmapDescriptor.defaultMarker,
-          anchor: const Offset(0.5, 1.0),
+          anchor: const Offset(0.5, 0.78),
           infoWindow: InfoWindow(
             title: partnerName,
             snippet: distanceKm != null
-                ? '${distanceKm.toStringAsFixed(1)} km away from you'
-                : 'Partner location',
+                ? '${distanceKm.toStringAsFixed(1)} km • $partnerSpeedLabel'
+                : partnerSpeedLabel,
           ),
         ),
       );
@@ -433,12 +804,11 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
     return markers;
   }
 
-  Set<Polyline> _buildPolylines({required bool isPartnerSharing}) {
+  Set<Polyline> _buildPolylines({required bool isPartnerLive}) {
     if (!_isTrailVisible) return {};
 
     final polylines = <Polyline>{};
 
-    // 1. Current user movement trail (Dusty Rose)
     if (_myTrail.length >= 2) {
       polylines.add(
         Polyline(
@@ -454,8 +824,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
       );
     }
 
-    // 2. Partner movement trail (Soft Sage Green)
-    if (_partnerTrail.length >= 2 && isPartnerSharing) {
+    if (_partnerTrail.length >= 2 && isPartnerLive) {
       polylines.add(
         Polyline(
           polylineId: const PolylineId('partner_movement_trail'),
@@ -476,14 +845,19 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
   @override
   Widget build(BuildContext context) {
     final mapType = ref.watch(mapTypeProvider);
+    final now = DateTime.now();
 
     // ── 1. Pairing & Partner Identity ───────────────────────────────────────
     final userDoc = ref.watch(currentUserDocumentProvider);
     final userData = userDoc.valueOrNull?.data() ?? <String, dynamic>{};
     final activePairId = userData['activePairId'] as String?;
     final paired = activePairId != null && activePairId.isNotEmpty;
+    final currentUid = ref.read(authServiceProvider).currentUser?.uid;
+
+    _ensureReactionSubscription(paired ? activePairId : null, currentUid);
 
     final partnerProfileDoc = ref.watch(partnerProfileProvider);
+    final partnerUid = partnerProfileDoc.valueOrNull?.id ?? '';
     final partnerProfileData =
         partnerProfileDoc.valueOrNull?.data() ?? <String, dynamic>{};
     final partnerName =
@@ -500,27 +874,40 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
     final userPhoto =
         userData['photoURL'] as String? ??
         ref.read(authServiceProvider).currentUser?.photoURL;
-    _updateUserMarker(userName, userPhoto);
 
-    if (paired) {
-      _updatePartnerMarker(partnerName, partnerPhoto);
-    }
+    final mySpeedText = _isSharingLocation
+        ? SpeedSmoother.formatKmh(_mySmoothedSpeedKmh)
+        : '-- km/h';
 
-    // ── 2. Partner Live GPS Location & Trail ──────────────────────────────────
+    _updateUserMarker(
+      userName,
+      userPhoto,
+      _isSharingLocation ? mySpeedText : null,
+    );
+
+    // ── 2. Partner Live GPS Location, Speed & Trail ─────────────────────────
     final partnerLocationDoc = ref.watch(partnerLocationStreamProvider);
     final partnerLocData = partnerLocationDoc.valueOrNull?.data();
-    LatLng? partnerLatLng;
+    LatLng? rawPartnerLatLng;
     bool isPartnerSharingLoc = false;
     Timestamp? partnerLocTimestamp;
+    double? partnerSpeedKmh;
 
     if (partnerLocData != null) {
       isPartnerSharingLoc = partnerLocData['isSharing'] == true;
       final lat = partnerLocData['latitude'];
       final lng = partnerLocData['longitude'];
       if (lat is num && lng is num) {
-        partnerLatLng = LatLng(lat.toDouble(), lng.toDouble());
+        rawPartnerLatLng = LatLng(lat.toDouble(), lng.toDouble());
       }
       partnerLocTimestamp = partnerLocData['timestamp'] as Timestamp?;
+      final rawSpeedKmh = partnerLocData['speedKmh'];
+      final rawSpeedMs = partnerLocData['speed'];
+      if (rawSpeedKmh is num && rawSpeedKmh >= 0) {
+        partnerSpeedKmh = rawSpeedKmh.toDouble();
+      } else if (rawSpeedMs is num && rawSpeedMs >= 0) {
+        partnerSpeedKmh = rawSpeedMs.toDouble() * 3.6;
+      }
 
       // Parse partner movement trail
       final rawTrail = partnerLocData['trail'] as List<dynamic>?;
@@ -535,23 +922,60 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
             }
           }
         }
-        if (partnerLatLng != null &&
-            (_partnerTrail.isEmpty || _partnerTrail.last != partnerLatLng)) {
-          _partnerTrail.add(partnerLatLng);
+        if (rawPartnerLatLng != null &&
+            (_partnerTrail.isEmpty || _partnerTrail.last != rawPartnerLatLng)) {
+          _partnerTrail.add(rawPartnerLatLng);
         }
       }
     }
 
+    // Resolve actual Live / Updating / Paused / Offline statuses
+    final myStatus = LocationStatusHelper.resolve(
+      isSharing: _isSharingLocation,
+      hasCoordinates: _currentLatLng != null,
+      lastUpdatedAt: _lastAcceptedFixTime,
+      now: now,
+      isUpdating:
+          _permissionState == LocationPermissionState.grantedAlways ||
+          _permissionState == LocationPermissionState.grantedWhileInUse,
+    );
+
+    final partnerStatus = LocationStatusHelper.resolve(
+      isSharing: isPartnerSharingLoc,
+      hasCoordinates: rawPartnerLatLng != null,
+      lastUpdatedAt: partnerLocTimestamp?.toDate(),
+      now: now,
+    );
+
+    final isPartnerLive = partnerStatus == LiveLocationStatus.live;
+    final partnerSpeedText = isPartnerLive
+        ? SpeedSmoother.formatKmh(partnerSpeedKmh)
+        : '-- km/h';
+
+    if (rawPartnerLatLng != null && isPartnerLive) {
+      _animatePartnerMarkerTo(rawPartnerLatLng);
+    }
+
+    if (paired) {
+      _updatePartnerMarker(
+        partnerName,
+        partnerPhoto,
+        isPartnerLive ? partnerSpeedText : null,
+      );
+    }
+
+    final displayPartnerLatLng = _animatedPartnerLatLng ?? rawPartnerLatLng;
+
     // ── 3. Real-Time Distance Calculation ───────────────────────────────────
     double? distanceKm;
     if (_currentLatLng != null &&
-        partnerLatLng != null &&
-        isPartnerSharingLoc) {
+        displayPartnerLatLng != null &&
+        isPartnerLive) {
       final meters = Geolocator.distanceBetween(
         _currentLatLng!.latitude,
         _currentLatLng!.longitude,
-        partnerLatLng.latitude,
-        partnerLatLng.longitude,
+        displayPartnerLatLng.latitude,
+        displayPartnerLatLng.longitude,
       );
       distanceKm = meters / 1000.0;
     }
@@ -572,19 +996,22 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
     }
 
     // MainShellScaffold uses `extendBody: true` with `bottomNavigationBar`,
-    // so MediaQuery.padding.bottom ALREADY includes GlassBottomNavBar's height
-    // (68px bar + 16px margin + system inset). Adding 12px places the card
-    // cleanly right above the navbar with a comfortable gap.
+    // so MediaQuery.padding.bottom ALREADY includes GlassBottomNavBar's height.
     final bottomPadding = MediaQuery.of(context).padding.bottom;
     final panelBottom = bottomPadding + 12.0;
 
     final markers = _buildMarkers(
-      partnerLatLng: partnerLatLng,
-      isPartnerSharing: isPartnerSharingLoc,
+      partnerLatLng: displayPartnerLatLng,
+      isPartnerLive: isPartnerLive,
       partnerName: partnerName,
       distanceKm: distanceKm,
+      mySpeedLabel: mySpeedText,
+      partnerSpeedLabel: partnerSpeedText,
     );
-    final polylines = _buildPolylines(isPartnerSharing: isPartnerSharingLoc);
+    final polylines = _buildPolylines(isPartnerLive: isPartnerLive);
+
+    final needsPermissionBanner =
+        _permissionState != LocationPermissionState.grantedAlways;
 
     return SizedBox.expand(
       child: Stack(
@@ -608,11 +1035,30 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
               mapToolbarEnabled: false,
               buildingsEnabled: true,
               trafficEnabled: false,
-              padding: EdgeInsets.fromLTRB(16, 110, 16, panelBottom + 115),
+              onTap: (_) {
+                if (_showReactionPicker) {
+                  setState(() => _showReactionPicker = false);
+                }
+              },
+              padding: EdgeInsets.fromLTRB(16, 110, 16, panelBottom + 125),
             ),
           ),
 
-          // ── 2. Floating Top Header ────────────────────────────────────────
+          // ── 2. Floating Real-Time Reaction Animation Overlay ─────────────
+          Positioned.fill(
+            child: MapReactionOverlay(
+              reactions: _floatingReactions,
+              onReactionCompleted: (id) {
+                if (mounted) {
+                  setState(() {
+                    _floatingReactions.removeWhere((r) => r.keyId == id);
+                  });
+                }
+              },
+            ),
+          ),
+
+          // ── 3. Floating Top Header (with Live Status & Sharing Toggle) ───
           Positioned(
             top: MediaQuery.of(context).padding.top + 10,
             left: 16,
@@ -621,14 +1067,17 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
               paired: paired,
               partnerName: paired ? partnerName : null,
               isSharingLocation: _isSharingLocation,
-              isPartnerSharing: isPartnerSharingLoc,
+              isPartnerSharing: isPartnerLive,
+              myStatus: myStatus,
+              partnerStatus: partnerStatus,
+              onToggleSharing: _toggleLocationSharing,
             ),
           ),
 
-          // ── 3. Floating Right Map Controls ────────────────────────────────
+          // ── 4. Floating Right Map Controls ───────────────────────────────
           Positioned(
             right: 16,
-            top: MediaQuery.of(context).padding.top + 76,
+            top: MediaQuery.of(context).padding.top + 82,
             child: MapFloatingControls(
               onZoomIn: _zoomIn,
               onZoomOut: _zoomOut,
@@ -639,35 +1088,38 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
                 if (_currentLatLng != null) {
                   _centerOnLocation(_currentLatLng!);
                 } else {
-                  _initLocationTracking();
+                  _initLocationTracking(promptAlwaysIfNeeded: true);
                 }
               },
               onFitBoth: () {
-                if (_currentLatLng != null && partnerLatLng != null) {
-                  _fitBothPartners(_currentLatLng!, partnerLatLng);
+                if (_currentLatLng != null && displayPartnerLatLng != null) {
+                  _fitBothPartners(_currentLatLng!, displayPartnerLatLng);
                 } else if (_currentLatLng != null) {
                   _centerOnLocation(_currentLatLng!);
                 }
               },
               hasPartnerLocation:
-                  paired && partnerLatLng != null && isPartnerSharingLoc,
+                  paired && displayPartnerLatLng != null && isPartnerLive,
             ),
           ),
 
-          // ── 4. Permission Denied Banner ──────────────────────────────────
-          if (_permissionDenied)
+          // ── 5. Allow-All-The-Time / Permission Upgrade Banner ────────────
+          if (needsPermissionBanner)
             Positioned(
-              top: MediaQuery.of(context).padding.top + 80,
-              left: 20,
-              right: 80,
+              top: MediaQuery.of(context).padding.top + 82,
+              left: 16,
+              right: 76,
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
+                  horizontal: 12,
+                  vertical: 9,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.cardBackground,
+                  color: AppColors.cardBackground.withValues(alpha: 0.96),
                   borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.dustyRose.withValues(alpha: 0.3),
+                  ),
                   boxShadow: [
                     BoxShadow(
                       color: AppColors.charcoal.withValues(alpha: 0.1),
@@ -679,34 +1131,106 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
                 child: Row(
                   children: [
                     const Icon(
-                      Icons.location_off_rounded,
+                      Icons.share_location_rounded,
                       color: AppColors.dustyRose,
-                      size: 20,
+                      size: 18,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Location access needed for live tracking',
+                        _permissionState ==
+                                LocationPermissionState.grantedWhileInUse
+                            ? 'Aktifkan "Allow all the time" untuk background'
+                            : 'Izin lokasi diperlukan untuk live tracking',
                         style: AppTextStyles.caption.copyWith(
                           color: AppColors.charcoal,
                           fontWeight: FontWeight.w600,
+                          fontSize: 11,
                         ),
+                        maxLines: 2,
                       ),
                     ),
                     TextButton(
-                      onPressed: _initLocationTracking,
+                      onPressed: () => _runAllowAlwaysPermissionFlow(
+                        currentState: _permissionState,
+                      ),
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         foregroundColor: AppColors.dustyRose,
                       ),
-                      child: const Text('Enable'),
+                      child: const Text(
+                        'Atur',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
 
-          // ── 5. Floating Bottom Info Panel (above bottom nav) ─────────────
+          // ── 6. Driving-Safe Real-Time Reaction Picker & Trigger ──────────
+          if (paired) ...[
+            if (_showReactionPicker)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: panelBottom + 148,
+                child: MapReactionPickerBar(
+                  onSelectEmoji: (emoji) => _sendMapReaction(
+                    pairId: activePairId,
+                    partnerUid: partnerUid,
+                    myName: userName,
+                    emoji: emoji,
+                  ),
+                  onClose: () => setState(() => _showReactionPicker = false),
+                ),
+              )
+            else
+              Positioned(
+                left: 16,
+                bottom: panelBottom + 146,
+                child: Material(
+                  color: Colors.white.withValues(alpha: 0.94),
+                  elevation: 4,
+                  shadowColor: AppColors.charcoal.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(24),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: () => setState(() => _showReactionPicker = true),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: AppColors.dustyRose.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('❤️', style: TextStyle(fontSize: 18)),
+                          const SizedBox(width: 6),
+                          Text(
+                            'React',
+                            style: AppTextStyles.labelLarge.copyWith(
+                              color: AppColors.charcoal,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+
+          // ── 7. Floating Bottom Info Panel (above bottom nav) ─────────────
           Positioned(
             left: 16,
             right: 16,
@@ -719,7 +1243,11 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage> {
               isPartnerCharging: isPartnerCharging,
               myBatteryLevel: _myBatteryLevel,
               isMyCharging: _isMyCharging,
+              partnerSpeedText: partnerSpeedText,
+              mySpeedText: mySpeedText,
               lastLocationUpdate: _formatRelativeTime(partnerLocTimestamp),
+              isSharingLocation: _isSharingLocation,
+              onToggleLocationSharing: _toggleLocationSharing,
               onConnectPartner: () => context.push(AppRoutes.pairing),
             ),
           ),

@@ -9,6 +9,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../pairing/providers/pairing_providers.dart';
 import '../../providers/moments_providers.dart';
+import '../widgets/moment_reaction_bar.dart';
+import 'full_screen_image_page.dart';
 
 class MomentsPage extends ConsumerStatefulWidget {
   const MomentsPage({super.key});
@@ -213,7 +215,7 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
             : null,
         actions: [
           IconButton(
-            onPressed: () => context.go(AppRoutes.sendPhoto),
+            onPressed: () => context.push(AppRoutes.sendPhoto),
             icon: const Icon(Icons.camera_alt_outlined),
             tooltip: 'Share photo',
           ),
@@ -263,7 +265,7 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
                     ),
                     const SizedBox(height: 24),
                     ElevatedButton.icon(
-                      onPressed: () => context.go(AppRoutes.sendPhoto),
+                      onPressed: () => context.push(AppRoutes.sendPhoto),
                       icon: const Icon(Icons.add_a_photo_outlined),
                       label: const Text('Share First Photo'),
                       style: ElevatedButton.styleFrom(
@@ -355,7 +357,7 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
                             ),
                             onSelected: (value) {
                               if (value == 'view') {
-                                context.go('/moments/${doc.id}');
+                                context.push('/moments/${doc.id}');
                               } else if (value == 'delete') {
                                 _confirmAndDeleteMoment(context, pair, doc.id);
                               }
@@ -401,7 +403,37 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
                     // ── Card Photo ─────────────────────────────────────────
                     GestureDetector(
                       onTap: isReady
-                          ? () => context.go('/moments/${doc.id}')
+                          ? () async {
+                              var resolvedUrl = downloadUrl;
+                              if ((resolvedUrl == null ||
+                                      resolvedUrl.isEmpty) &&
+                                  data['storagePath'] is String) {
+                                try {
+                                  resolvedUrl = await ref
+                                      .read(momentsServiceProvider)
+                                      .downloadUrl(
+                                        data['storagePath'] as String,
+                                      );
+                                } catch (_) {
+                                  resolvedUrl = null;
+                                }
+                              }
+                              if (!context.mounted) return;
+                              if (resolvedUrl != null &&
+                                  resolvedUrl.isNotEmpty) {
+                                await FullScreenImagePage.open(
+                                  context,
+                                  imageUrl: resolvedUrl,
+                                  pairId: pair,
+                                  momentId: doc.id,
+                                  senderName: isMe ? 'You' : senderName,
+                                  caption: caption,
+                                  timeLabel: timeString,
+                                );
+                              } else {
+                                context.push('/moments/${doc.id}');
+                              }
+                            }
                           : null,
                       child: Container(
                         width: double.infinity,
@@ -502,12 +534,88 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
                     // ── Card Caption ───────────────────────────────────────
                     if (caption.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
                         child: Text(
                           caption,
                           style: AppTextStyles.bodyMedium.copyWith(
                             color: AppColors.charcoal,
                           ),
+                        ),
+                      ),
+
+                    // ── Reactions & Comments Action Row ────────────────────
+                    if (isReady)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          14,
+                          caption.isEmpty ? 12 : 6,
+                          14,
+                          12,
+                        ),
+                        child: MomentReactionBar(
+                          pairId: pair,
+                          momentId: doc.id,
+                          trailing:
+                              StreamBuilder<
+                                QuerySnapshot<Map<String, dynamic>>
+                              >(
+                                stream: ref
+                                    .read(momentsServiceProvider)
+                                    .commentsStream(
+                                      pairId: pair,
+                                      momentId: doc.id,
+                                    ),
+                                builder: (context, commentSnap) {
+                                  final commentDocs =
+                                      commentSnap.data?.docs ?? const [];
+                                  final activeCount = commentDocs
+                                      .where(
+                                        (c) => c.data()['isDeleted'] != true,
+                                      )
+                                      .length;
+                                  return InkWell(
+                                    onTap: () =>
+                                        context.push('/moments/${doc.id}'),
+                                    borderRadius: BorderRadius.circular(18),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.warmGray.withValues(
+                                          alpha: 0.45,
+                                        ),
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(
+                                          color: AppColors.divider,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.chat_bubble_outline_rounded,
+                                            size: 15,
+                                            color: AppColors.charcoal,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            activeCount > 0
+                                                ? '$activeCount'
+                                                : 'Comment',
+                                            style: AppTextStyles.labelSmall
+                                                .copyWith(
+                                                  color: AppColors.charcoal,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                         ),
                       ),
                   ],

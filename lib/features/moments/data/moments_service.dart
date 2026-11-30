@@ -8,47 +8,63 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/validation/validators.dart';
 
+/// Supported Moment quick reaction options shared across cards, detail,
+/// full-screen viewer, and notifications.
+class MomentReactionOption {
+  const MomentReactionOption({
+    required this.emoji,
+    required this.label,
+    required this.actionId,
+  });
+
+  final String emoji;
+  final String label;
+  final String actionId;
+
+  static const List<MomentReactionOption> all = [
+    MomentReactionOption(emoji: '❤️', label: 'Love', actionId: 'react_love'),
+    MomentReactionOption(emoji: '😂', label: 'Haha', actionId: 'react_haha'),
+    MomentReactionOption(emoji: '🔥', label: 'Fire', actionId: 'react_fire'),
+    MomentReactionOption(emoji: '🥺', label: 'Aww', actionId: 'react_aww'),
+  ];
+}
+
 class MomentsService {
   MomentsService({
     FirebaseFirestore? firestore,
-    FirebaseAuth? auth,
     FirebaseStorage? storage,
+    FirebaseAuth? auth,
     ImagePicker? picker,
   }) : _firestore = firestore,
-       _authInstance = auth,
-       _storageInstance = storage,
-       _pickerInstance = picker;
+       _storageOverride = storage,
+       _authOverride = auth,
+       _pickerOverride = picker;
 
   final FirebaseFirestore? _firestore;
-  final FirebaseAuth? _authInstance;
-  final FirebaseStorage? _storageInstance;
-  final ImagePicker? _pickerInstance;
+  final FirebaseStorage? _storageOverride;
+  final FirebaseAuth? _authOverride;
+  final ImagePicker? _pickerOverride;
 
   FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
-  FirebaseAuth get _auth => _authInstance ?? FirebaseAuth.instance;
-  FirebaseStorage get _storage => _storageInstance ?? FirebaseStorage.instance;
-  ImagePicker get _picker => _pickerInstance ?? ImagePicker();
+  FirebaseStorage get _storage => _storageOverride ?? FirebaseStorage.instance;
+  FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
+  ImagePicker get _picker => _pickerOverride ?? ImagePicker();
 
   String get uid => _auth.currentUser!.uid;
+  String? get uidOrNull => _auth.currentUser?.uid;
 
-  /// Stream of all shared moments in the pair, sorted chronologically descending.
-  Stream<QuerySnapshot<Map<String, dynamic>>> stream(String pairId) => _db
-      .collection('pairs')
-      .doc(pairId)
-      .collection('moments')
-      .orderBy('createdAt', descending: true)
-      .snapshots();
+  CollectionReference<Map<String, dynamic>> _momentsCol(String pairId) =>
+      _db.collection('pairs').doc(pairId).collection('moments');
 
-  /// Stream of a single moment document.
+  Stream<QuerySnapshot<Map<String, dynamic>>> stream(String pairId) =>
+      _momentsCol(
+        pairId,
+      ).orderBy('createdAt', descending: true).limit(30).snapshots();
+
   Stream<DocumentSnapshot<Map<String, dynamic>>> momentStream({
     required String pairId,
     required String momentId,
-  }) => _db
-      .collection('pairs')
-      .doc(pairId)
-      .collection('moments')
-      .doc(momentId)
-      .snapshots();
+  }) => _momentsCol(pairId).doc(momentId).snapshots();
 
   /// Resolves download URL with fallback between primary and secondary storage buckets.
   Future<String> downloadUrl(String storagePath) async {
@@ -84,8 +100,9 @@ class MomentsService {
   Future<String> uploadBytes({
     required String pairId,
     required Uint8List bytes,
-    required String caption,
+    String caption = '',
     String? senderDisplayName,
+    String? senderPhotoUrl,
   }) async {
     final captionError = Validators.caption(caption);
     if (captionError != null) throw MomentsException(captionError);
@@ -97,7 +114,7 @@ class MomentsService {
     final user = _auth.currentUser;
     final name = senderDisplayName ?? user?.displayName ?? 'Partner';
 
-    final ref = _db.collection('pairs').doc(pairId).collection('moments').doc();
+    final ref = _momentsCol(pairId).doc();
     final path = 'pairs/$pairId/moments/${ref.id}.jpg';
 
     String resolvedDownloadUrl;
@@ -109,7 +126,7 @@ class MomentsService {
           .putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
       final snapshot = await uploadTask;
       resolvedDownloadUrl = await snapshot.ref.getDownloadURL();
-    } catch (storageError) {
+    } catch (_) {
       // 2. If Storage is unprovisioned or object-not-found, attempt legacy bucket
       try {
         final fallback = FirebaseStorage.instanceFor(
@@ -121,7 +138,6 @@ class MomentsService {
         resolvedDownloadUrl = await snapshot2.ref.getDownloadURL();
       } catch (_) {
         // 3. Resilient Fallback: Encode photo as data URI directly in Firestore
-        // This ensures couple photo sharing NEVER fails even when Cloud Storage bucket is down
         final base64String = base64Encode(bytes);
         resolvedDownloadUrl = 'data:image/jpeg;base64,$base64String';
       }
@@ -131,6 +147,8 @@ class MomentsService {
     await ref.set({
       'senderUid': uid,
       'senderName': name,
+      if (senderPhotoUrl != null && senderPhotoUrl.isNotEmpty)
+        'senderPhotoUrl': senderPhotoUrl,
       'storagePath': path,
       'downloadUrl': resolvedDownloadUrl,
       'caption': caption.trim(),
@@ -147,34 +165,213 @@ class MomentsService {
     required String pairId,
     required String momentId,
   }) async {
-    final docRef = _db
-        .collection('pairs')
-        .doc(pairId)
-        .collection('moments')
-        .doc(momentId);
+    final docRef = _momentsCol(pairId).doc(momentId);
+    final doc = await docRef.get();
+    if (!doc.exists) return;
 
-    final snapshot = await docRef.get();
-    if (!snapshot.exists) {
-      throw const MomentsException('Moment not found.');
+    final data = doc.data();
+    if (data?['senderUid'] != uid) {
+      throw const MomentsException('You can only delete your own moments.');
     }
 
-    final data = snapshot.data()!;
-    if (data['senderUid'] != uid) {
-      throw const MomentsException(
-        'Only the sender who shared this photo can delete it.',
-      );
-    }
+    final storagePath = data?['storagePath'] as String?;
 
-    final storagePath = data['storagePath'] as String?;
-
-    // Delete Firestore document first
     await docRef.delete();
 
-    // Delete file from Firebase Storage if it was uploaded there
     if (storagePath != null && storagePath.isNotEmpty) {
       try {
         await _storage.ref(storagePath).delete();
       } catch (_) {}
+    }
+  }
+
+  // ── Functional Reactions (`pairs/{pairId}/moments/{momentId}/reactions/{uid}`) ──
+
+  /// Real-time stream of reactions for a Moment.
+  Stream<QuerySnapshot<Map<String, dynamic>>> reactionsStream({
+    required String pairId,
+    required String momentId,
+  }) => _momentsCol(pairId).doc(momentId).collection('reactions').snapshots();
+
+  /// Adds, switches, or toggles off the current user's reaction on a Moment.
+  ///
+  /// Uses `uid` as the document ID so one user never creates duplicate reactions.
+  /// Pressing the same active emoji removes the reaction.
+  Future<void> toggleReaction({
+    required String pairId,
+    required String momentId,
+    required MomentReactionOption option,
+    String? displayName,
+  }) async {
+    final currentUid = uidOrNull;
+    if (currentUid == null) {
+      throw const MomentsException('Please sign in first.');
+    }
+
+    final ref = _momentsCol(
+      pairId,
+    ).doc(momentId).collection('reactions').doc(currentUid);
+
+    final existing = await ref.get();
+    if (existing.exists && existing.data()?['emoji'] == option.emoji) {
+      await ref.delete();
+      return;
+    }
+
+    final name =
+        (displayName ?? _auth.currentUser?.displayName ?? '').trim().isNotEmpty
+        ? (displayName ?? _auth.currentUser?.displayName ?? '').trim()
+        : 'Partner';
+
+    await ref.set({
+      'uid': currentUid,
+      'displayName': name,
+      'emoji': option.emoji,
+      'label': option.label,
+      'actionId': option.actionId,
+      'momentId': momentId,
+      'pairId': pairId,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // ── Comments & Threaded Replies (`pairs/{pairId}/moments/{momentId}/comments`) ──
+
+  /// Real-time stream of comments (oldest first for natural reading order).
+  Stream<QuerySnapshot<Map<String, dynamic>>> commentsStream({
+    required String pairId,
+    required String momentId,
+    int limit = 60,
+  }) => _momentsCol(pairId)
+      .doc(momentId)
+      .collection('comments')
+      .orderBy('createdAt', descending: false)
+      .limit(limit)
+      .snapshots();
+
+  /// Adds a root comment or a reply (when [parentCommentId] is non-null).
+  Future<String> addComment({
+    required String pairId,
+    required String momentId,
+    required String text,
+    required String username,
+    required String displayName,
+    String? userPhotoUrl,
+    String? parentCommentId,
+    String? parentCommentOwnerUid,
+    String? replyToName,
+  }) async {
+    final currentUid = uidOrNull;
+    if (currentUid == null) {
+      throw const MomentsException('Please sign in first.');
+    }
+
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      throw const MomentsException('Comment cannot be empty.');
+    }
+    if (trimmed.length > 500) {
+      throw const MomentsException('Comment must be 500 characters or less.');
+    }
+
+    final docRef = await _momentsCol(pairId)
+        .doc(momentId)
+        .collection('comments')
+        .add({
+          'userId': currentUid,
+          'username': username.trim(),
+          'displayName': displayName.trim().isNotEmpty
+              ? displayName.trim()
+              : (username.trim().isNotEmpty ? username.trim() : 'Partner'),
+          if (userPhotoUrl != null && userPhotoUrl.isNotEmpty)
+            'userPhotoUrl': userPhotoUrl,
+          'text': trimmed,
+          'parentCommentId': parentCommentId,
+          if (parentCommentOwnerUid != null && parentCommentOwnerUid.isNotEmpty)
+            'parentCommentOwnerUid': parentCommentOwnerUid,
+          if (replyToName != null && replyToName.isNotEmpty)
+            'replyToName': replyToName,
+          'isDeleted': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+    return docRef.id;
+  }
+
+  /// Deletes the current user's own comment or reply.
+  ///
+  /// If a root comment still has replies ([hasReplies] == true), marks it as
+  /// soft-deleted (`isDeleted: true`) so child replies never lose their context.
+  Future<void> deleteComment({
+    required String pairId,
+    required String momentId,
+    required String commentId,
+    required bool hasReplies,
+  }) async {
+    final currentUid = uidOrNull;
+    if (currentUid == null) {
+      throw const MomentsException('Please sign in first.');
+    }
+
+    final ref = _momentsCol(
+      pairId,
+    ).doc(momentId).collection('comments').doc(commentId);
+    final snap = await ref.get();
+    if (!snap.exists) return;
+    if (snap.data()?['userId'] != currentUid) {
+      throw const MomentsException('You can only delete your own comments.');
+    }
+
+    if (hasReplies) {
+      await ref.update({
+        'isDeleted': true,
+        'text': '',
+        'deletedAt': FieldValue.serverTimestamp(),
+      });
+    } else {
+      await ref.delete();
+    }
+  }
+
+  // ── Comment Likes (`.../comments/{commentId}/likes/{userId}`) ──
+
+  /// Real-time stream of likes for a specific comment.
+  Stream<QuerySnapshot<Map<String, dynamic>>> commentLikesStream({
+    required String pairId,
+    required String momentId,
+    required String commentId,
+  }) => _momentsCol(pairId)
+      .doc(momentId)
+      .collection('comments')
+      .doc(commentId)
+      .collection('likes')
+      .snapshots();
+
+  /// Toggles like on a comment using `uid` as doc ID (prevents double-likes).
+  Future<void> toggleCommentLike({
+    required String pairId,
+    required String momentId,
+    required String commentId,
+  }) async {
+    final currentUid = uidOrNull;
+    if (currentUid == null) {
+      throw const MomentsException('Please sign in first.');
+    }
+
+    final likeRef = _momentsCol(pairId)
+        .doc(momentId)
+        .collection('comments')
+        .doc(commentId)
+        .collection('likes')
+        .doc(currentUid);
+
+    final snap = await likeRef.get();
+    if (snap.exists) {
+      await likeRef.delete();
+    } else {
+      await likeRef.set({
+        'userId': currentUid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     }
   }
 }

@@ -9,10 +9,11 @@ import '../router/app_router.dart';
 class NotificationActionIds {
   NotificationActionIds._();
 
-  // Moment quick reactions (max 3 visible actions on Android lock screen)
+  // Moment quick reactions (max 3 visible actions on Android lock screen; 4th supported in-app)
   static const String reactLove = 'react_love';
   static const String reactHaha = 'react_haha';
   static const String reactFire = 'react_fire';
+  static const String reactAww = 'react_aww';
 
   // Mood check-in quick responses
   static const String moodLove = 'mood_love';
@@ -32,6 +33,8 @@ class NotificationActionIds {
         return '😂';
       case reactFire:
         return '🔥';
+      case reactAww:
+        return '🥺';
       default:
         return null;
     }
@@ -45,6 +48,8 @@ class NotificationActionIds {
         return 'Haha';
       case reactFire:
         return 'Fire';
+      case reactAww:
+        return 'Aww';
       default:
         return null;
     }

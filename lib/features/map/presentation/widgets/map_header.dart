@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../services/location_service.dart';
 
-/// Floating top bar on the map showing partner connectivity and live sharing status.
+/// Floating top bar on the map showing partner connectivity, real-time location
+/// status (`Live`, `Updating Location`, `Location Paused`, `Offline`), and an
+/// interactive Start/Stop Sharing toggle.
 class MapHeaderBar extends StatelessWidget {
   const MapHeaderBar({
     super.key,
@@ -12,15 +15,29 @@ class MapHeaderBar extends StatelessWidget {
     this.partnerName,
     this.isSharingLocation = false,
     this.isPartnerSharing = false,
+    this.myStatus = LiveLocationStatus.updating,
+    this.partnerStatus = LiveLocationStatus.offline,
+    this.onToggleSharing,
   });
 
   final bool paired;
   final String? partnerName;
   final bool isSharingLocation;
   final bool isPartnerSharing;
+  final LiveLocationStatus myStatus;
+  final LiveLocationStatus partnerStatus;
+  final VoidCallback? onToggleSharing;
 
   @override
   Widget build(BuildContext context) {
+    final subtitle = paired
+        ? (partnerStatus == LiveLocationStatus.live
+              ? '${partnerName ?? 'Partner'} • Live'
+              : (partnerStatus == LiveLocationStatus.paused
+                    ? '${partnerName ?? 'Partner'} • Location Paused'
+                    : '${partnerName ?? 'Partner'} • Offline'))
+        : 'Connect with your partner to share';
+
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
@@ -37,7 +54,7 @@ class MapHeaderBar extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(
               color: AppColors.white.withValues(alpha: 0.90),
               borderRadius: BorderRadius.circular(24),
@@ -47,7 +64,6 @@ class MapHeaderBar extends StatelessWidget {
             ),
             child: Row(
               children: [
-                // Heart Avatar / Partner Icon
                 CircleAvatar(
                   radius: 18,
                   backgroundColor: AppColors.dustyRose.withValues(alpha: 0.16),
@@ -59,9 +75,8 @@ class MapHeaderBar extends StatelessWidget {
                     size: 18,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 11),
 
-                // Title & Subtitle Status
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,14 +84,18 @@ class MapHeaderBar extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            paired
-                                ? (partnerName != null
-                                      ? 'With $partnerName'
-                                      : 'Couple Space')
-                                : 'Rayna Live Location',
-                            style: AppTextStyles.labelLarge.copyWith(
-                              fontWeight: FontWeight.w700,
+                          Flexible(
+                            child: Text(
+                              paired
+                                  ? (partnerName != null
+                                        ? 'With $partnerName'
+                                        : 'Couple Space')
+                                  : 'Rayna Live Location',
+                              style: AppTextStyles.labelLarge.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -85,11 +104,7 @@ class MapHeaderBar extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        paired
-                            ? (isPartnerSharing
-                                  ? 'Your partner is sharing location'
-                                  : 'Together, even from afar')
-                            : 'Connect with your partner to share',
+                        subtitle,
                         style: AppTextStyles.bodySmall.copyWith(
                           fontSize: 11,
                           color: AppColors.textSecondary,
@@ -100,43 +115,43 @@ class MapHeaderBar extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
 
-                // Sharing Indicator Badge
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSharingLocation
-                        ? AppColors.success.withValues(alpha: 0.14)
-                        : AppColors.warmGray.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isSharingLocation
-                            ? Icons.my_location_rounded
-                            : Icons.location_off_rounded,
-                        size: 13,
-                        color: isSharingLocation
-                            ? AppColors.success
-                            : AppColors.textSecondary,
+                // Interactive Sharing / Paused Status Pill
+                InkWell(
+                  onTap: onToggleSharing,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _statusBackgroundColor(myStatus),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _statusColor(myStatus).withValues(alpha: 0.25),
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        isSharingLocation ? 'Sharing' : 'Paused',
-                        style: AppTextStyles.bodySmall.copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: isSharingLocation
-                              ? AppColors.success
-                              : AppColors.textSecondary,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _statusIcon(myStatus),
+                          size: 13,
+                          color: _statusColor(myStatus),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Text(
+                          myStatus.label,
+                          style: AppTextStyles.bodySmall.copyWith(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _statusColor(myStatus),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -147,16 +162,51 @@ class MapHeaderBar extends StatelessWidget {
     );
   }
 
+  Color _statusColor(LiveLocationStatus status) {
+    switch (status) {
+      case LiveLocationStatus.live:
+        return AppColors.success;
+      case LiveLocationStatus.updating:
+        return AppColors.dustyRose;
+      case LiveLocationStatus.paused:
+      case LiveLocationStatus.offline:
+        return AppColors.textSecondary;
+    }
+  }
+
+  Color _statusBackgroundColor(LiveLocationStatus status) {
+    switch (status) {
+      case LiveLocationStatus.live:
+        return AppColors.success.withValues(alpha: 0.14);
+      case LiveLocationStatus.updating:
+        return AppColors.dustyRose.withValues(alpha: 0.14);
+      case LiveLocationStatus.paused:
+      case LiveLocationStatus.offline:
+        return AppColors.warmGray.withValues(alpha: 0.45);
+    }
+  }
+
+  IconData _statusIcon(LiveLocationStatus status) {
+    switch (status) {
+      case LiveLocationStatus.live:
+        return Icons.my_location_rounded;
+      case LiveLocationStatus.updating:
+        return Icons.gps_fixed_rounded;
+      case LiveLocationStatus.paused:
+        return Icons.pause_circle_outline_rounded;
+      case LiveLocationStatus.offline:
+        return Icons.location_off_rounded;
+    }
+  }
+
   Widget _buildLiveIndicator() {
+    final color = paired && partnerStatus == LiveLocationStatus.live
+        ? AppColors.success
+        : (isSharingLocation ? AppColors.dustyRose : AppColors.textSecondary);
     return Container(
       width: 7,
       height: 7,
-      decoration: BoxDecoration(
-        color: paired && isPartnerSharing
-            ? AppColors.success
-            : AppColors.dustyRose,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }

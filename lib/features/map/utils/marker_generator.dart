@@ -6,12 +6,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-/// Helper to generate high-quality custom circular avatar markers for Google Maps.
+/// Helper to generate high-quality custom circular avatar markers for Google Maps,
+/// optionally paired with a sleek speed indicator pill (`km/h`) below the avatar.
 class MarkerGenerator {
   /// Cache generated markers to avoid redundant repaints
   static final Map<String, BitmapDescriptor> _cache = {};
+  static const int _maxCacheEntries = 48;
 
-  /// Generates a sleek, compact circular avatar marker with a romantic border and drop shadow.
+  /// Generates a sleek circular avatar marker with a romantic border, drop shadow,
+  /// and an optional speed badge (`e.g. "32 km/h"`) positioned below the avatar.
   static Future<BitmapDescriptor> createCustomAvatarMarker({
     String? imageUrl,
     required String label,
@@ -19,20 +22,30 @@ class MarkerGenerator {
     Color backgroundColor = const Color(0xFFF8F6F2),
     Color textColor = const Color(0xFF252525),
     double size = 64.0,
+    String? speedLabel,
   }) async {
-    final cacheKey = '$imageUrl-$label-${borderColor.toARGB32()}-$size';
+    final normalizedSpeed = speedLabel?.trim() ?? '';
+    final cacheKey =
+        '$imageUrl-$label-${borderColor.toARGB32()}-$size-$normalizedSpeed';
     if (_cache.containsKey(cacheKey)) {
       return _cache[cacheKey]!;
     }
 
-    final ui.PictureRecorder recorder = ui.PictureRecorder();
-    final Canvas canvas = Canvas(recorder);
+    final hasSpeedBadge = normalizedSpeed.isNotEmpty;
+    final double canvasWidth = hasSpeedBadge ? (size + 28.0) : size;
+    final double avatarLeft = (canvasWidth - size) / 2;
     final double radius = size / 2;
 
-    // Pin tip height at the bottom
     const double tipHeight = 9.0;
-    final double totalHeight = size + tipHeight;
-    final Offset center = Offset(radius, radius);
+    final double speedBadgeHeight = hasSpeedBadge ? 22.0 : 0.0;
+    final double speedBadgeGap = hasSpeedBadge ? 4.0 : 0.0;
+    final double totalHeight =
+        size + tipHeight + speedBadgeGap + speedBadgeHeight;
+
+    final Offset center = Offset(avatarLeft + radius, radius);
+
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(recorder);
 
     // 1. Draw soft drop shadow under marker
     final Path shadowPath = Path()
@@ -46,9 +59,9 @@ class MarkerGenerator {
 
     // 2. Draw small bottom triangle pointer pointing to exact coordinate
     final Path pointerPath = Path()
-      ..moveTo(radius - 6, size - 4)
-      ..lineTo(radius, totalHeight)
-      ..lineTo(radius + 6, size - 4)
+      ..moveTo(center.dx - 6, size - 4)
+      ..lineTo(center.dx, size + tipHeight)
+      ..lineTo(center.dx + 6, size - 4)
       ..close();
     final Paint pointerPaint = Paint()
       ..color = borderColor
@@ -82,7 +95,6 @@ class MarkerGenerator {
     }
 
     if (loadedImage != null) {
-      // Clip canvas into a circle and draw the loaded avatar image
       canvas.save();
       final Path clipPath = Path()
         ..addOval(Rect.fromCircle(center: center, radius: contentRadius));
@@ -98,7 +110,6 @@ class MarkerGenerator {
       canvas.drawImageRect(loadedImage, src, dst, Paint()..isAntiAlias = true);
       canvas.restore();
     } else {
-      // Fallback: Romantic background with user initials
       final Paint bgPaint = Paint()
         ..color = backgroundColor
         ..style = PaintingStyle.fill;
@@ -132,10 +143,63 @@ class MarkerGenerator {
       );
     }
 
+    // 6. Optional speed badge pill cleanly placed below the pin tip
+    if (hasSpeedBadge) {
+      final speedPainter = TextPainter(
+        text: TextSpan(
+          text: normalizedSpeed,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: canvasWidth - 8);
+
+      final pillWidth = (speedPainter.width + 14.0).clamp(
+        48.0,
+        canvasWidth - 4,
+      );
+      final pillTop = size + tipHeight + speedBadgeGap;
+      final pillRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          (canvasWidth - pillWidth) / 2,
+          pillTop,
+          pillWidth,
+          speedBadgeHeight - 2,
+        ),
+        const Radius.circular(10),
+      );
+
+      final pillPaint = Paint()
+        ..color = const Color(0xFF252525).withValues(alpha: 0.90)
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true;
+      canvas.drawRRect(pillRect, pillPaint);
+
+      final pillBorderPaint = Paint()
+        ..color = borderColor.withValues(alpha: 0.9)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..isAntiAlias = true;
+      canvas.drawRRect(pillRect, pillBorderPaint);
+
+      speedPainter.paint(
+        canvas,
+        Offset(
+          (canvasWidth - speedPainter.width) / 2,
+          pillTop + ((speedBadgeHeight - 2) - speedPainter.height) / 2,
+        ),
+      );
+    }
+
     final ui.Picture picture = recorder.endRecording();
     final ui.Image markerImage = await picture.toImage(
-      size.toInt(),
-      totalHeight.toInt(),
+      canvasWidth.ceil(),
+      totalHeight.ceil(),
     );
     final ByteData? byteData = await markerImage.toByteData(
       format: ui.ImageByteFormat.png,
@@ -146,6 +210,9 @@ class MarkerGenerator {
     }
 
     final descriptor = BitmapDescriptor.bytes(byteData.buffer.asUint8List());
+    if (_cache.length >= _maxCacheEntries) {
+      _cache.remove(_cache.keys.first);
+    }
     _cache[cacheKey] = descriptor;
     return descriptor;
   }

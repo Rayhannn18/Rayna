@@ -79,6 +79,7 @@ class _SendPhotoPageState extends ConsumerState<SendPhotoPage> {
           .valueOrNull
           ?.data();
       final senderName = userData?['displayName'] as String?;
+      final senderPhotoUrl = userData?['photoUrl'] as String?;
 
       await ref
           .read(momentsServiceProvider)
@@ -87,6 +88,7 @@ class _SendPhotoPageState extends ConsumerState<SendPhotoPage> {
             bytes: _previewBytes!,
             caption: _captionController.text,
             senderDisplayName: senderName,
+            senderPhotoUrl: senderPhotoUrl,
           );
 
       if (mounted) {
@@ -96,12 +98,16 @@ class _SendPhotoPageState extends ConsumerState<SendPhotoPage> {
             backgroundColor: AppColors.success,
           ),
         );
-        // Clear state & navigate to Moments feed
+        // Clear state & return to Moments feed
         setState(() {
           _previewBytes = null;
           _captionController.clear();
         });
-        context.go(AppRoutes.moments);
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        } else {
+          context.go(AppRoutes.moments);
+        }
       }
     } catch (e) {
       if (mounted) {

@@ -16,6 +16,8 @@ class MapBottomInfoPanel extends StatelessWidget {
     this.isPartnerCharging = false,
     this.myBatteryLevel,
     this.isMyCharging = false,
+    this.partnerSpeedText,
+    this.mySpeedText,
     this.lastLocationUpdate,
     this.isSharingLocation = true,
     this.isSharingBattery = true,
@@ -31,6 +33,8 @@ class MapBottomInfoPanel extends StatelessWidget {
   final bool isPartnerCharging;
   final int? myBatteryLevel;
   final bool isMyCharging;
+  final String? partnerSpeedText;
+  final String? mySpeedText;
   final String? lastLocationUpdate;
   final bool isSharingLocation;
   final bool isSharingBattery;
@@ -157,29 +161,31 @@ class MapBottomInfoPanel extends StatelessWidget {
                 const Divider(height: 1, color: AppColors.divider),
                 const SizedBox(height: 8),
 
-                // ── Bottom Row: Battery Statuses ─────────────────────────────
+                // ── Bottom Row: Battery & Speed Statuses ──────────────────────
                 Row(
                   children: [
-                    // Partner Battery
+                    // Partner Battery & Speed
                     Expanded(
                       child: _buildBatteryTile(
                         label: partnerName ?? 'Partner',
                         level: partnerBatteryLevel,
                         isCharging: isPartnerCharging,
+                        speedText: partnerSpeedText,
                         isPartner: true,
                       ),
                     ),
                     Container(
                       width: 1,
-                      height: 28,
+                      height: 30,
                       color: AppColors.divider.withValues(alpha: 0.8),
                     ),
-                    // My Battery
+                    // My Battery & Speed
                     Expanded(
                       child: _buildBatteryTile(
                         label: 'You',
                         level: myBatteryLevel,
                         isCharging: isMyCharging,
+                        speedText: mySpeedText,
                         isPartner: false,
                       ),
                     ),
@@ -197,6 +203,7 @@ class MapBottomInfoPanel extends StatelessWidget {
     required String label,
     required int? level,
     required bool isCharging,
+    String? speedText,
     required bool isPartner,
   }) {
     final hasData = level != null;
@@ -232,37 +239,67 @@ class MapBottomInfoPanel extends StatelessWidget {
         children: [
           Icon(battIcon, size: 20, color: iconColor),
           const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: AppTextStyles.bodySmall.copyWith(
-                  fontSize: 11,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              Row(
-                children: [
-                  Text(
-                    hasData ? '$level%' : '--',
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: isLow ? AppColors.error : AppColors.charcoal,
-                      fontSize: 13,
-                    ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
                   ),
-                  if (isCharging) ...[
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.bolt_rounded,
-                      size: 13,
-                      color: AppColors.success,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Row(
+                  children: [
+                    Text(
+                      hasData ? '$level%' : '--',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: isLow ? AppColors.error : AppColors.charcoal,
+                        fontSize: 13,
+                      ),
                     ),
+                    if (isCharging) ...[
+                      const SizedBox(width: 2),
+                      const Icon(
+                        Icons.bolt_rounded,
+                        size: 13,
+                        color: AppColors.success,
+                      ),
+                    ],
+                    if (speedText != null && speedText.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.softIvory,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.divider),
+                          ),
+                          child: Text(
+                            speedText,
+                            style: AppTextStyles.bodySmall.copyWith(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.charcoal,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -2,6 +2,147 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
 
+/// Detailed location permission state for Android foreground & background flows.
+enum LocationPermissionState {
+  grantedAlways,
+  grantedWhileInUse,
+  denied,
+  deniedForever,
+  serviceDisabled,
+}
+
+/// Real-time location status shown in the Maps UI.
+enum LiveLocationStatus {
+  live('Live'),
+  updating('Updating Location'),
+  paused('Location Paused'),
+  offline('Offline');
+
+  const LiveLocationStatus(this.label);
+  final String label;
+}
+
+/// Pure helper to resolve accurate location status without showing stale data as Live.
+class LocationStatusHelper {
+  const LocationStatusHelper._();
+
+  static const Duration staleThreshold = Duration(minutes: 3);
+
+  static LiveLocationStatus resolve({
+    required bool isSharing,
+    required bool hasCoordinates,
+    required DateTime? lastUpdatedAt,
+    required DateTime now,
+    bool isUpdating = false,
+  }) {
+    if (!isSharing) return LiveLocationStatus.paused;
+    if (isUpdating && !hasCoordinates) return LiveLocationStatus.updating;
+    if (!hasCoordinates || lastUpdatedAt == null) {
+      return LiveLocationStatus.offline;
+    }
+    if (now.difference(lastUpdatedAt) > staleThreshold) {
+      return LiveLocationStatus.offline;
+    }
+    return LiveLocationStatus.live;
+  }
+}
+
+/// Smooths raw GPS speed readings (`m/s` -> `km/h`) and suppresses stationary jitter.
+class SpeedSmoother {
+  SpeedSmoother({this.alpha = 0.45, this.stationaryThresholdKmh = 1.8});
+
+  final double alpha;
+  final double stationaryThresholdKmh;
+  double? _smoothedKmh;
+
+  double? get currentKmh => _smoothedKmh;
+
+  /// Updates the smoothed speed from a raw GPS reading in meters per second.
+  /// Returns `null` if input is invalid/unavailable (`< 0` or `NaN`).
+  double? addSampleMetersPerSecond(double? speedMetersPerSecond) {
+    if (speedMetersPerSecond == null ||
+        speedMetersPerSecond.isNaN ||
+        speedMetersPerSecond.isInfinite ||
+        speedMetersPerSecond < 0) {
+      _smoothedKmh = null;
+      return null;
+    }
+
+    final rawKmh = speedMetersPerSecond * 3.6;
+    if (rawKmh < stationaryThresholdKmh) {
+      _smoothedKmh = 0.0;
+      return 0.0;
+    }
+
+    if (_smoothedKmh == null || _smoothedKmh == 0.0) {
+      _smoothedKmh = rawKmh;
+    } else {
+      _smoothedKmh = alpha * rawKmh + (1 - alpha) * _smoothedKmh!;
+    }
+    return _smoothedKmh;
+  }
+
+  void reset() {
+    _smoothedKmh = null;
+  }
+
+  /// Formats a `km/h` value for display (`0 km/h`, `42 km/h`, or `-- km/h`).
+  static String formatKmh(double? kmh) {
+    if (kmh == null || kmh.isNaN || kmh.isInfinite || kmh < 0) {
+      return '-- km/h';
+    }
+    if (kmh < 1.8) return '0 km/h';
+    return '${kmh.round()} km/h';
+  }
+}
+
+/// Filters noisy or teleporting GPS samples to prevent unnatural marker jumps.
+class GpsNoiseFilter {
+  const GpsNoiseFilter._();
+
+  static const double maxAcceptableAccuracyMeters = 65.0;
+  static const double maxPlausibleSpeedKmh = 260.0;
+
+  /// Returns `true` if the incoming sample should be accepted.
+  static bool shouldAccept({
+    required double? previousLat,
+    required double? previousLng,
+    required DateTime? previousTime,
+    required double newLat,
+    required double newLng,
+    required DateTime newTime,
+    required double accuracyMeters,
+  }) {
+    // Always accept the very first fix if coordinates are valid
+    if (previousLat == null || previousLng == null || previousTime == null) {
+      return accuracyMeters <= 150.0;
+    }
+
+    // Reject very poor accuracy updates once we already have a fix
+    if (accuracyMeters > maxAcceptableAccuracyMeters) {
+      return false;
+    }
+
+    final dtSeconds = newTime.difference(previousTime).inMilliseconds / 1000.0;
+    if (dtSeconds <= 0) return true;
+
+    final distanceMeters = Geolocator.distanceBetween(
+      previousLat,
+      previousLng,
+      newLat,
+      newLng,
+    );
+    final impliedSpeedKmh = (distanceMeters / dtSeconds) * 3.6;
+
+    // Reject impossible GPS teleport spikes unless accuracy is very sharp
+    if (impliedSpeedKmh > maxPlausibleSpeedKmh && accuracyMeters > 15.0) {
+      return false;
+    }
+
+    return true;
+  }
+}
+
 /// Service managing GPS location permissions, streaming, and Firestore synchronization.
 class LocationService {
   final FirebaseFirestore _firestore;
@@ -11,33 +152,81 @@ class LocationService {
   LocationService({FirebaseFirestore? firestore})
     : _firestore = firestore ?? FirebaseFirestore.instance;
 
-  /// Check GPS service and request location permissions gracefully
-  Future<bool> checkAndRequestPermission() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+  /// Inspects current GPS service + permission status without prompting.
+  Future<LocationPermissionState> checkDetailedPermission() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      // Location service is disabled on device
-      return false;
+      return LocationPermissionState.serviceDisabled;
     }
 
-    LocationPermission permission = await Geolocator.checkPermission();
+    final permission = await Geolocator.checkPermission();
+    switch (permission) {
+      case LocationPermission.always:
+        return LocationPermissionState.grantedAlways;
+      case LocationPermission.whileInUse:
+        return LocationPermissionState.grantedWhileInUse;
+      case LocationPermission.deniedForever:
+        return LocationPermissionState.deniedForever;
+      case LocationPermission.denied:
+      case LocationPermission.unableToDetermine:
+        return LocationPermissionState.denied;
+    }
+  }
+
+  /// Requests foreground location permission first, then checks whether
+  /// "Allow all the time" (background) permission is granted.
+  ///
+  /// On Android 11+, the OS does not allow direct one-tap background grant from
+  /// the first dialog; callers should inspect the returned state and guide the
+  /// user to Settings when `grantedWhileInUse` or `deniedForever`.
+  Future<LocationPermissionState> requestAlwaysPermission() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      return LocationPermissionState.serviceDisabled;
+    }
+
+    var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        return false;
-      }
     }
 
-    if (permission == LocationPermission.deniedForever) {
-      return false;
+    // On Android 10 (API 29) and some OEM builds, calling requestPermission()
+    // again when whileInUse can surface the "Allow all the time" upgrade dialog.
+    if (permission == LocationPermission.whileInUse) {
+      final upgraded = await Geolocator.requestPermission();
+      permission = upgraded;
     }
 
-    return true;
+    switch (permission) {
+      case LocationPermission.always:
+        return LocationPermissionState.grantedAlways;
+      case LocationPermission.whileInUse:
+        return LocationPermissionState.grantedWhileInUse;
+      case LocationPermission.deniedForever:
+        return LocationPermissionState.deniedForever;
+      case LocationPermission.denied:
+      case LocationPermission.unableToDetermine:
+        return LocationPermissionState.denied;
+    }
+  }
+
+  Future<bool> openAppSettings() => Geolocator.openAppSettings();
+  Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
+
+  /// Check GPS service and request location permissions gracefully
+  Future<bool> checkAndRequestPermission() async {
+    final state = await requestAlwaysPermission();
+    return state == LocationPermissionState.grantedAlways ||
+        state == LocationPermissionState.grantedWhileInUse;
   }
 
   /// Get current one-time GPS fix
   Future<Position?> getCurrentPosition() async {
-    final hasPermission = await checkAndRequestPermission();
-    if (!hasPermission) return null;
+    final state = await checkDetailedPermission();
+    if (state != LocationPermissionState.grantedAlways &&
+        state != LocationPermissionState.grantedWhileInUse) {
+      return null;
+    }
 
     try {
       return await Geolocator.getCurrentPosition(
@@ -61,11 +250,11 @@ class LocationService {
       return Geolocator.getPositionStream(
         locationSettings: AndroidSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 5,
+          distanceFilter: 4,
           intervalDuration: const Duration(seconds: 4),
           foregroundNotificationConfig: const ForegroundNotificationConfig(
             notificationTitle: 'Rayna Live Location',
-            notificationText: 'Sharing your live location with your partner',
+            notificationText: 'Berbagi lokasi langsung dengan pasanganmu',
             enableWakeLock: false,
             setOngoing: true,
           ),
@@ -76,7 +265,7 @@ class LocationService {
     return Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 5, // update every 5 meters
+        distanceFilter: 4,
       ),
     );
   }
@@ -88,6 +277,7 @@ class LocationService {
     required String uid,
     required Position position,
     required bool isSharing,
+    double? smoothedSpeedKmh,
     List<Map<String, double>>? trail,
   }) async {
     if (pairId.isEmpty || uid.isEmpty) return;
@@ -102,14 +292,18 @@ class LocationService {
         position.longitude,
       );
 
-      // Throttling: only update if 4s passed OR moved more than 15 meters
-      if (elapsed.inSeconds < 4 && distanceMoved < 15) {
+      // Throttling: only update if 4s passed OR moved more than 12 meters
+      if (elapsed.inSeconds < 4 && distanceMoved < 12) {
         return;
       }
     }
 
-    final speedMs = position.speed > 0 ? position.speed : 0.0;
-    final speedKmh = double.parse((speedMs * 3.6).toStringAsFixed(1));
+    final speedMs = position.speed >= 0 ? position.speed : -1.0;
+    final speedKmh = smoothedSpeedKmh != null
+        ? double.parse(smoothedSpeedKmh.toStringAsFixed(1))
+        : (speedMs >= 0
+              ? double.parse((speedMs * 3.6).toStringAsFixed(1))
+              : null);
 
     try {
       final updateData = <String, dynamic>{
@@ -137,12 +331,12 @@ class LocationService {
 
       _lastFirestoreSync = now;
       _lastSyncedPosition = position;
-    } catch (e) {
-      // Fail silently or handle network disconnects gracefully
+    } catch (_) {
+      // Fail silently on transient network drops
     }
   }
 
-  /// Stop sharing location explicitly in Firestore
+  /// Stop or resume sharing location explicitly in Firestore
   Future<void> setSharingStatus({
     required String pairId,
     required String uid,

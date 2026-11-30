@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/update/app_update_dialog.dart';
+import '../../../../core/update/app_update_service.dart';
 import '../../../../features/auth/providers/auth_providers.dart';
 import '../../../../core/notifications/notification_providers.dart';
 import '../../../pairing/data/pairing_service.dart';
@@ -177,6 +179,20 @@ class ProfilePage extends ConsumerWidget {
                     ),
                     onTap: () => context.push(AppRoutes.notificationSettings),
                   ),
+                  const Divider(height: 1, indent: 56),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.system_update_rounded,
+                      color: AppColors.dustyRose,
+                    ),
+                    title: const Text('Check for Updates'),
+                    subtitle: const Text('Cek versi terbaru Rayna'),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.textSecondary,
+                    ),
+                    onTap: () => _checkForUpdates(context),
+                  ),
                 ],
               ),
             ),
@@ -261,6 +277,32 @@ class ProfilePage extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _checkForUpdates(BuildContext context) async {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Mengecek pembaruan Rayna...'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+
+    final info = await AppUpdateService.checkForUpdate();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+    if (info != null) {
+      await showAppUpdateDialog(context: context, info: info);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Rayna sudah menggunakan versi terbaru ✨'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
   }
 
   Future<void> _leave(BuildContext context, WidgetRef ref) async {

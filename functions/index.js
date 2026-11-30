@@ -360,3 +360,56 @@ exports.onSpeedAlertResponseCreated = onDocumentCreated(
     });
   },
 );
+
+// 10. Moment Comment & Threaded Reply Notification
+exports.onMomentCommentCreated = onDocumentCreated(
+  'pairs/{pairId}/moments/{momentId}/comments/{commentId}',
+  async (event) => {
+    const comment = event.data?.data();
+    if (!comment || !comment.userId) return;
+
+    const isReply =
+      typeof comment.parentCommentId === 'string' &&
+      comment.parentCommentId.trim().length > 0;
+
+    let recipient = null;
+    if (
+      isReply &&
+      typeof comment.parentCommentOwnerUid === 'string' &&
+      comment.parentCommentOwnerUid.trim().length > 0
+    ) {
+      recipient = comment.parentCommentOwnerUid.trim();
+    } else {
+      recipient = await getPartnerUid(event.params.pairId, comment.userId);
+    }
+
+    // Never notify self
+    if (!recipient || recipient === comment.userId) return;
+
+    const prefs = await getUserNotificationPrefs(recipient);
+    if (!prefs.allEnabled || !prefs.moments) return;
+
+    const senderName = comment.userName || 'Your partner';
+    const preview = prefs.hideContentOnLockScreen
+      ? (isReply
+          ? 'Membalas komentarmu di sebuah momen.'
+          : 'Mengomentari momen bersama kalian.')
+      : (comment.text || '').slice(0, 120);
+
+    await sendDataPush(recipient, {
+      channelId: 'rayna_moments',
+      data: {
+        type: isReply ? 'comment_reply' : 'moment_comment',
+        eventId: `cmt_${event.params.commentId}`,
+        pairId: event.params.pairId,
+        momentId: event.params.momentId,
+        commentId: event.params.commentId,
+        senderUid: comment.userId,
+        title: isReply
+          ? `Rayna · ${senderName} membalas komentarmu`
+          : `Rayna · ${senderName} berkomentar`,
+        body: preview,
+      },
+    });
+  },
+);

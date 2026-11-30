@@ -99,6 +99,27 @@ service cloud.firestore {
             && request.resource.data.uid == request.auth.uid;
           allow delete: if pairMember(pairId) && owner(uid);
         }
+
+        match /comments/{commentId} {
+          allow read: if pairMember(pairId);
+          allow create: if pairMember(pairId)
+            && request.resource.data.userId == request.auth.uid
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 500;
+          allow update: if pairMember(pairId)
+            && resource.data.userId == request.auth.uid;
+          allow delete: if pairMember(pairId)
+            && resource.data.userId == request.auth.uid;
+
+          match /likes/{userId} {
+            allow read: if pairMember(pairId);
+            allow create, update: if pairMember(pairId)
+              && owner(userId)
+              && request.resource.data.userId == request.auth.uid;
+            allow delete: if pairMember(pairId) && owner(userId);
+          }
+        }
       }
 
       match /moods/{uid} {
@@ -171,6 +192,17 @@ service cloud.firestore {
         allow read: if pairMember(pairId);
         allow create, update: if pairMember(pairId) && owner(uid);
         allow delete: if pairMember(pairId) && owner(uid);
+      }
+
+      match /mapReactions/{reactionId} {
+        allow read: if pairMember(pairId);
+        allow create: if pairMember(pairId)
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.emoji is string
+          && request.resource.data.emoji.size() > 0;
+        allow update: if false;
+        allow delete: if pairMember(pairId)
+          && resource.data.senderId == request.auth.uid;
       }
     }
 

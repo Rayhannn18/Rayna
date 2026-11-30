@@ -1,6 +1,10 @@
 package com.rayhan.rayna
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -9,6 +13,7 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     companion object {
         private const val WIDGET_CHANNEL = "com.rayhan.rayna/home_widgets"
+        private const val UPDATER_CHANNEL = "com.rayhan.rayna/app_updater"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -70,6 +75,86 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("WIDGET_ERROR", e.message, null)
+                        }
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATER_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAppVersion" -> {
+                        try {
+                            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.getPackageInfo(
+                                    packageName,
+                                    android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.getPackageInfo(packageName, 0)
+                            }
+                            result.success(pkgInfo.versionName ?: "1.0.0")
+                        } catch (e: Exception) {
+                            result.success("1.0.0")
+                        }
+                    }
+
+                    "getUpdateCacheDir" -> {
+                        try {
+                            val dir = File(cacheDir, "updates")
+                            if (!dir.exists()) dir.mkdirs()
+                            result.success(dir.absolutePath)
+                        } catch (e: Exception) {
+                            result.error("CACHE_DIR_ERROR", e.message, null)
+                        }
+                    }
+
+                    "installApk" -> {
+                        try {
+                            val filePath = call.argument<String>("filePath")
+                            if (filePath.isNullOrBlank()) {
+                                result.error("INVALID_PATH", "APK file path is empty", null)
+                                return@setMethodCallHandler
+                            }
+                            val apkFile = File(filePath)
+                            if (!apkFile.exists()) {
+                                result.error("FILE_NOT_FOUND", "APK file not found", null)
+                                return@setMethodCallHandler
+                            }
+                            val apkUri: Uri = FileProvider.getUriForFile(
+                                applicationContext,
+                                "${applicationContext.packageName}.fileprovider",
+                                apkFile
+                            )
+                            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(installIntent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("INSTALL_ERROR", e.message, null)
+                        }
+                    }
+
+                    "openUrl" -> {
+                        try {
+                            val url = call.argument<String>("url")
+                            if (url.isNullOrBlank()) {
+                                result.error("INVALID_URL", "URL is empty", null)
+                                return@setMethodCallHandler
+                            }
+                            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(browserIntent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("OPEN_URL_ERROR", e.message, null)
                         }
                     }
 

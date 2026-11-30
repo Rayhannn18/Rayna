@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/notifications/notification_providers.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/update/app_update_dialog.dart';
+import '../../../../core/update/app_update_service.dart';
 import '../../../../shared/widgets/glass_bottom_nav_bar.dart';
 import '../../../auth/providers/auth_providers.dart';
 import '../../../map/providers/map_providers.dart';
@@ -25,7 +27,25 @@ class MainShellScaffold extends ConsumerStatefulWidget {
 }
 
 class _MainShellScaffoldState extends ConsumerState<MainShellScaffold> {
+  static bool _hasCheckedUpdateThisSession = false;
   String? _lastSyncedPairId;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_hasCheckedUpdateThisSession) {
+      _hasCheckedUpdateThisSession = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkAppUpdate());
+    }
+  }
+
+  Future<void> _checkAppUpdate() async {
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    final updateInfo = await AppUpdateService.checkForUpdate();
+    if (updateInfo != null && mounted) {
+      await showAppUpdateDialog(context: context, info: updateInfo);
+    }
+  }
 
   Future<void> _syncInitialBattery(String pairId) async {
     final uid = ref.read(authServiceProvider).currentUser?.uid;
