@@ -113,7 +113,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final messagesAsync = ref.watch(messagesStreamProvider(pairId));
 
     return Scaffold(
-      backgroundColor: AppColors.scaffoldBackground,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
@@ -276,7 +276,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           fontSize: 14,
                         ),
                         filled: true,
-                        fillColor: AppColors.inputFill,
+                        fillColor: AppColors.inputFillOf(context),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 10,

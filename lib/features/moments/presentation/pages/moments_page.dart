@@ -7,6 +7,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../shared/widgets/user_avatar.dart';
+import '../../../auth/providers/auth_providers.dart';
+import '../../../map/providers/map_providers.dart';
 import '../../../pairing/providers/pairing_providers.dart';
 import '../../providers/moments_providers.dart';
 import '../widgets/moment_reaction_bar.dart';
@@ -147,7 +150,14 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
   Widget build(BuildContext context) {
     final userDoc = ref.watch(currentUserDocumentProvider);
     final currentUid = ref.read(momentsServiceProvider).uid;
-    final pair = userDoc.valueOrNull?.data()?['activePairId'] as String?;
+    final userData = userDoc.valueOrNull?.data();
+    final pair = userData?['activePairId'] as String?;
+    final myPhotoUrl =
+        userData?['photoURL'] as String? ??
+        ref.read(authServiceProvider).currentUser?.photoURL;
+    final partnerPhotoUrl =
+        ref.watch(partnerProfileProvider).valueOrNull?.data()?['photoURL']
+            as String?;
 
     if (pair == null || pair.isEmpty) {
       return Scaffold(
@@ -314,18 +324,13 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
                       ),
                       child: Row(
                         children: [
-                          CircleAvatar(
+                          UserAvatar(
+                            photoUrl: isMe
+                                ? myPhotoUrl
+                                : (partnerPhotoUrl ??
+                                      data['senderPhotoUrl'] as String?),
+                            name: isMe ? 'You' : senderName,
                             radius: 16,
-                            backgroundColor: AppColors.dustyRose.withValues(
-                              alpha: 0.15,
-                            ),
-                            child: Text(
-                              (isMe ? 'You' : senderName)[0].toUpperCase(),
-                              style: AppTextStyles.labelSmall.copyWith(
-                                color: AppColors.dustyRose,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(

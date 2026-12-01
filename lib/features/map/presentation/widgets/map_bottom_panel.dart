@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../shared/widgets/user_avatar.dart';
 
 /// Floating bottom information panel displaying live distance and battery status
 /// for both partners in an ultra-clean, compact card.
@@ -11,6 +12,7 @@ class MapBottomInfoPanel extends StatelessWidget {
     super.key,
     required this.paired,
     this.partnerName,
+    this.partnerPhotoUrl,
     this.distanceKm,
     this.partnerBatteryLevel,
     this.isPartnerCharging = false,
@@ -28,6 +30,7 @@ class MapBottomInfoPanel extends StatelessWidget {
 
   final bool paired;
   final String? partnerName;
+  final String? partnerPhotoUrl;
   final double? distanceKm;
   final int? partnerBatteryLevel;
   final bool isPartnerCharging;
@@ -88,21 +91,10 @@ class MapBottomInfoPanel extends StatelessWidget {
                 // ── Top Row: Distance & Partner Header ────────────────────────
                 Row(
                   children: [
-                    CircleAvatar(
+                    UserAvatar(
+                      photoUrl: partnerPhotoUrl,
+                      name: partnerName ?? 'Partner',
                       radius: 17,
-                      backgroundColor: AppColors.dustyRose.withValues(
-                        alpha: 0.18,
-                      ),
-                      child: Text(
-                        (partnerName?.isNotEmpty == true
-                                ? partnerName![0]
-                                : 'P')
-                            .toUpperCase(),
-                        style: AppTextStyles.h3.copyWith(
-                          color: AppColors.dustyRose,
-                          fontSize: 14,
-                        ),
-                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(

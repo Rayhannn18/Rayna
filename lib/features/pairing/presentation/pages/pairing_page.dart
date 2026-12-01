@@ -168,7 +168,7 @@ class _PairingPageState extends ConsumerState<PairingPage>
     final requestCount = incomingRequests.valueOrNull?.length ?? 0;
 
     return Scaffold(
-      backgroundColor: AppColors.scaffoldBackground,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
@@ -406,7 +406,7 @@ class _PairingPageState extends ConsumerState<PairingPage>
                       fontSize: 18,
                     ),
                     filled: true,
-                    fillColor: AppColors.inputFill,
+                    fillColor: AppColors.inputFillOf(context),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
                       borderSide: const BorderSide(color: AppColors.divider),

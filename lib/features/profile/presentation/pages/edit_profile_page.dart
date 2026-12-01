@@ -104,7 +104,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 16),
                 decoration: BoxDecoration(
-                  color: AppColors.divider,
+                  color: AppColors.dividerOf(context),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -238,7 +238,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     final displayName = _nameController.text.trim();
 
     return Scaffold(
-      backgroundColor: AppColors.scaffoldBackground,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text('Edit Profile', style: AppTextStyles.h3),
         centerTitle: true,

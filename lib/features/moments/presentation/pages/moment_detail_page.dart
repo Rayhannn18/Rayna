@@ -10,6 +10,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../shared/widgets/user_avatar.dart';
+import '../../../auth/providers/auth_providers.dart';
+import '../../../map/providers/map_providers.dart';
 import '../../../pairing/providers/pairing_providers.dart';
 import '../../providers/moments_providers.dart';
 import '../widgets/moment_reaction_bar.dart';
@@ -293,9 +295,9 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
       stream: service.momentStream(pairId: pairId, momentId: widget.momentId),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            backgroundColor: AppColors.scaffoldBackground,
-            body: Center(
+          return Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: const Center(
               child: CircularProgressIndicator(color: AppColors.dustyRose),
             ),
           );
@@ -303,7 +305,7 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
 
         if (snapshot.hasError || !snapshot.hasData || !snapshot.data!.exists) {
           return Scaffold(
-            backgroundColor: AppColors.scaffoldBackground,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             appBar: AppBar(title: const Text('Moment')),
             body: Center(
               child: Padding(
@@ -330,17 +332,29 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
         final data = snapshot.data!.data()!;
         final caption = data['caption'] as String? ?? '';
         final senderName = data['senderName'] as String? ?? 'Partner';
-        final senderPhoto = data['senderPhotoUrl'] as String?;
         final senderUid = data['senderUid'] as String?;
         final isOwner = senderUid == currentUid;
+        final liveMyPhoto =
+            ref
+                    .watch(currentUserDocumentProvider)
+                    .valueOrNull
+                    ?.data()?['photoURL']
+                as String? ??
+            ref.read(authServiceProvider).currentUser?.photoURL;
+        final livePartnerPhoto =
+            ref.watch(partnerProfileProvider).valueOrNull?.data()?['photoURL']
+                as String?;
+        final senderPhoto = isOwner
+            ? (liveMyPhoto ?? data['senderPhotoUrl'] as String?)
+            : (livePartnerPhoto ?? data['senderPhotoUrl'] as String?);
         final downloadUrl = data['downloadUrl'] as String? ?? '';
         final timeString = _formatTimestamp(data['createdAt'] as Timestamp?);
 
         return Scaffold(
-          backgroundColor: AppColors.scaffoldBackground,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           resizeToAvoidBottomInset: true,
           appBar: AppBar(
-            backgroundColor: AppColors.scaffoldBackground,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             elevation: 0,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back_rounded),

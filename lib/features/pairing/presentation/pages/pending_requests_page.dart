@@ -96,7 +96,7 @@ class _PendingRequestsPageState extends ConsumerState<PendingRequestsPage> {
     final pendingCount = requests.valueOrNull?.length ?? 0;
 
     return Scaffold(
-      backgroundColor: AppColors.scaffoldBackground,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         leading: IconButton(
           onPressed: () {

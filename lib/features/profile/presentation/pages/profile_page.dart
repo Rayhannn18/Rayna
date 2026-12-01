@@ -38,7 +38,7 @@ class ProfilePage extends ConsumerWidget {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.scaffoldBackground,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
           leading: IconButton(
             onPressed: () {

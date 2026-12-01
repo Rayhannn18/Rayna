@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,7 +30,7 @@ class HomePage extends ConsumerWidget {
           if (paired)
             IconButton(
               onPressed: () => context.push(AppRoutes.chat),
-              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              icon: const Icon(CupertinoIcons.chat_bubble),
               tooltip: 'Chat with Partner',
             ),
           IconButton(
@@ -162,14 +163,14 @@ class HomePage extends ConsumerWidget {
 
             if (paired) ...[
               _ActionCard(
-                icon: Icons.map_outlined,
+                icon: Icons.location_on_outlined,
                 title: 'Live Location & Battery',
                 subtitle: 'See where your partner is and their device battery',
                 onTap: () => context.go(AppRoutes.map),
               ),
               const SizedBox(height: 12),
               _ActionCard(
-                icon: Icons.chat_bubble_outline_rounded,
+                icon: CupertinoIcons.chat_bubble,
                 title: 'Couple Chat',
                 subtitle: 'Send a private sweet message to your partner',
                 onTap: () => context.go(AppRoutes.chat),

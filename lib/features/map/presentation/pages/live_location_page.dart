@@ -1245,6 +1245,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
             child: MapBottomInfoPanel(
               paired: paired,
               partnerName: paired ? partnerName : null,
+              partnerPhotoUrl: paired ? partnerPhoto : null,
               distanceKm: distanceKm,
               partnerBatteryLevel: partnerBatteryLevel,
               isPartnerCharging: isPartnerCharging,

@@ -28,7 +28,7 @@ void main() {
       expect(find.byIcon(Icons.home_rounded), findsOneWidget);
       // Inactive icons
       expect(find.byIcon(Icons.photo_library_outlined), findsOneWidget);
-      expect(find.byIcon(Icons.map_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.location_on_outlined), findsOneWidget);
       expect(find.byIcon(Icons.favorite_outline_rounded), findsOneWidget);
     });
 

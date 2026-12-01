@@ -51,8 +51,8 @@ class GlassBottomNavBar extends StatelessWidget {
     ),
     GlassNavItem(
       label: 'Map',
-      selectedIcon: Icons.map_rounded,
-      unselectedIcon: Icons.map_outlined,
+      selectedIcon: Icons.location_on_rounded,
+      unselectedIcon: Icons.location_on_outlined,
     ),
     GlassNavItem(
       label: 'Mood',
