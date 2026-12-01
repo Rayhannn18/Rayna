@@ -14,15 +14,15 @@ class AppColors {
   static const Color softSage = Color(0xFFDCE8DF);
   static const Color white = Color(0xFFFFFFFF);
 
-  // ── Dark palette (warm romantic charcoal) ────────────────────────────
-  static const Color darkScaffold = Color(0xFF141214);
-  static const Color darkCard = Color(0xFF1F1B1F);
-  static const Color darkInputFill = Color(0xFF2A242A);
-  static const Color darkDivider = Color(0xFF352E35);
-  static const Color darkTextPrimary = Color(0xFFF5F0EC);
-  static const Color darkTextSecondary = Color(0xFFB5ABB0);
-  static const Color darkTextHint = Color(0xFF7D7479);
-  static const Color dustyRoseDark = Color(0xFFDB95A2);
+  // ── Dark palette (standard Material 3 dark surface hierarchy) ────────
+  static const Color darkScaffold = Color(0xFF121212);
+  static const Color darkCard = Color(0xFF1E1E1E);
+  static const Color darkInputFill = Color(0xFF2A2A2A);
+  static const Color darkDivider = Color(0xFF333333);
+  static const Color darkTextPrimary = Color(0xFFF5F5F5);
+  static const Color darkTextSecondary = Color(0xFFB3B3B3);
+  static const Color darkTextHint = Color(0xFF888888);
+  static const Color dustyRoseDark = Color(0xFFE091A0);
 
   // ── Functional colors ────────────────────────────────────────────────
   static const Color error = Color(0xFFD94F4F);

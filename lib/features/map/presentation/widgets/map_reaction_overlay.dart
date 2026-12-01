@@ -195,12 +195,14 @@ class MapReactionPickerBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.96),
+        color: AppColors.cardOf(context).withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.dustyRose.withValues(alpha: 0.25)),
+        border: Border.all(
+          color: AppColors.accentOf(context).withValues(alpha: 0.25),
+        ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.charcoal.withValues(alpha: 0.12),
+            color: Colors.black.withValues(alpha: 0.18),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -215,19 +217,19 @@ class MapReactionPickerBar extends StatelessWidget {
               Text(
                 'Kirim Reaksi Cepat',
                 style: AppTextStyles.labelSmall.copyWith(
-                  color: AppColors.charcoal,
+                  color: AppColors.textPrimaryOf(context),
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const Spacer(),
               GestureDetector(
                 onTap: onClose,
-                child: const Padding(
-                  padding: EdgeInsets.all(2),
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
                   child: Icon(
                     Icons.close_rounded,
                     size: 18,
-                    color: AppColors.textSecondary,
+                    color: AppColors.textSecondaryOf(context),
                   ),
                 ),
               ),
@@ -240,7 +242,7 @@ class MapReactionPickerBar extends StatelessWidget {
             alignment: WrapAlignment.center,
             children: MapReactionEmojis.all.map((emoji) {
               return Material(
-                color: AppColors.softIvory,
+                color: AppColors.inputFillOf(context),
                 borderRadius: BorderRadius.circular(16),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),

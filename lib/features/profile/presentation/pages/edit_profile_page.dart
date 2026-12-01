@@ -89,7 +89,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   void _showPhotoOptions() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.cardOf(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -114,9 +114,9 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
               ),
               const SizedBox(height: 16),
               ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: AppColors.softIvory,
-                  child: Icon(
+                leading: CircleAvatar(
+                  backgroundColor: AppColors.inputFillOf(context),
+                  child: const Icon(
                     Icons.camera_alt_outlined,
                     color: AppColors.dustyRose,
                   ),
@@ -131,9 +131,9 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                 },
               ),
               ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: AppColors.softIvory,
-                  child: Icon(
+                leading: CircleAvatar(
+                  backgroundColor: AppColors.inputFillOf(context),
+                  child: const Icon(
                     Icons.photo_library_outlined,
                     color: AppColors.dustyRose,
                   ),

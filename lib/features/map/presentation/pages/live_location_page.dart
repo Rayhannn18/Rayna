@@ -319,8 +319,12 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     }
 
     await _positionSubscription?.cancel();
+    // Hide the persistent foreground notification once "Allow all the time" is granted.
+    final useForegroundNotification =
+        _isSharingLocation &&
+        _permissionState != LocationPermissionState.grantedAlways;
     _positionSubscription = locationService
-        .getPositionStream(enableForegroundService: _isSharingLocation)
+        .getPositionStream(enableForegroundService: useForegroundNotification)
         .listen((position) {
           if (mounted && _isSharingLocation) {
             _handleNewPosition(position, animateCamera: !_hasCenteredOnUser);
@@ -1116,14 +1120,14 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
                   vertical: 9,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.cardBackground.withValues(alpha: 0.96),
+                  color: AppColors.cardOf(context).withValues(alpha: 0.96),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: AppColors.dustyRose.withValues(alpha: 0.3),
+                    color: AppColors.accentOf(context).withValues(alpha: 0.3),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.charcoal.withValues(alpha: 0.1),
+                      color: Colors.black.withValues(alpha: 0.16),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -1131,9 +1135,9 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.share_location_rounded,
-                      color: AppColors.dustyRose,
+                      color: AppColors.accentOf(context),
                       size: 18,
                     ),
                     const SizedBox(width: 8),
@@ -1144,7 +1148,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
                             ? 'Aktifkan "Allow all the time" untuk background'
                             : 'Izin lokasi diperlukan untuk live tracking',
                         style: AppTextStyles.caption.copyWith(
-                          color: AppColors.charcoal,
+                          color: AppColors.textPrimaryOf(context),
                           fontWeight: FontWeight.w600,
                           fontSize: 11,
                         ),

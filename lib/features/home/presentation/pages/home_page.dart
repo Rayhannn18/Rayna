@@ -113,7 +113,7 @@ class HomePage extends ConsumerWidget {
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(22),
-                  side: const BorderSide(color: AppColors.divider),
+                  side: BorderSide(color: AppColors.dividerOf(context)),
                 ),
                 child: ListTile(
                   contentPadding: const EdgeInsets.all(18),
@@ -241,7 +241,7 @@ class _CoupleMoodCard extends ConsumerWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: AppColors.divider),
+        side: BorderSide(color: AppColors.dividerOf(context)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -311,14 +311,29 @@ class _CoupleMoodCard extends ConsumerWidget {
                   }
                 }
 
+                final myMoodText = myMood?['mood'] as String?;
+                final mySavedEmoji = (myMood?['emoji'] as String?)?.trim();
+                final myResolvedEmoji =
+                    (mySavedEmoji != null && mySavedEmoji.isNotEmpty)
+                    ? mySavedEmoji
+                    : _getEmoji(myMoodText ?? '');
+
+                final partnerMoodText = partnerMood?['mood'] as String?;
+                final partnerSavedEmoji =
+                    (partnerMood?['emoji'] as String?)?.trim();
+                final partnerResolvedEmoji =
+                    (partnerSavedEmoji != null && partnerSavedEmoji.isNotEmpty)
+                    ? partnerSavedEmoji
+                    : _getEmoji(partnerMoodText ?? '');
+
                 return Row(
                   children: [
                     Expanded(
                       child: _MoodBubble(
                         title: 'You',
-                        mood: myMood?['mood'] as String?,
+                        mood: myMoodText,
                         note: myMood?['note'] as String?,
-                        emoji: _getEmoji(myMood?['mood'] as String? ?? ''),
+                        emoji: myResolvedEmoji,
                         isPartner: false,
                       ),
                     ),
@@ -327,9 +342,9 @@ class _CoupleMoodCard extends ConsumerWidget {
                       child: _MoodBubble(
                         title:
                             partnerMood?['displayName'] as String? ?? 'Partner',
-                        mood: partnerMood?['mood'] as String?,
+                        mood: partnerMoodText,
                         note: partnerMood?['note'] as String?,
-                        emoji: _getEmoji(partnerMood?['mood'] as String? ?? ''),
+                        emoji: partnerResolvedEmoji,
                         isPartner: true,
                       ),
                     ),
@@ -362,13 +377,17 @@ class _MoodBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasMood = mood != null && mood!.isNotEmpty;
+    final isDark = AppColors.isDark(context);
+    final showMoodLabel = hasMood && mood!.trim() != emoji.trim();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: isPartner
-            ? AppColors.softSage.withValues(alpha: 0.35)
-            : AppColors.warmGray.withValues(alpha: 0.35),
+        color: isDark
+            ? AppColors.inputFillOf(context)
+            : (isPartner
+                  ? AppColors.softSage.withValues(alpha: 0.35)
+                  : AppColors.warmGray.withValues(alpha: 0.35)),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -377,7 +396,7 @@ class _MoodBubble extends StatelessWidget {
           Text(
             title,
             style: AppTextStyles.labelSmall.copyWith(
-              color: AppColors.textSecondary,
+              color: AppColors.textSecondaryOf(context),
               fontSize: 11,
             ),
             maxLines: 1,
@@ -387,19 +406,24 @@ class _MoodBubble extends StatelessWidget {
           if (hasMood) ...[
             Row(
               children: [
-                Text(emoji, style: const TextStyle(fontSize: 18)),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    mood!,
-                    style: AppTextStyles.labelLarge.copyWith(
-                      color: AppColors.charcoal,
-                      fontSize: 13,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                Text(
+                  emoji,
+                  style: TextStyle(fontSize: showMoodLabel ? 18 : 22),
                 ),
+                if (showMoodLabel) ...[
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      mood!,
+                      style: AppTextStyles.labelLarge.copyWith(
+                        color: AppColors.textPrimaryOf(context),
+                        fontSize: 13,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ],
             ),
             if (note != null && note!.isNotEmpty) ...[
@@ -449,7 +473,7 @@ class _ActionCard extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: AppColors.divider),
+        side: BorderSide(color: AppColors.dividerOf(context)),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),

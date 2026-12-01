@@ -124,7 +124,7 @@ class ProfilePage extends ConsumerWidget {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
-                side: const BorderSide(color: AppColors.divider),
+                side: BorderSide(color: AppColors.dividerOf(context)),
               ),
             ),
             const SizedBox(height: 24),
@@ -134,7 +134,7 @@ class ProfilePage extends ConsumerWidget {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: AppColors.divider),
+                side: BorderSide(color: AppColors.dividerOf(context)),
               ),
               child: Column(
                 children: [
@@ -286,7 +286,7 @@ class ProfilePage extends ConsumerWidget {
               label: const Text('Sign Out'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.warmGray.withValues(alpha: 0.4),
-                foregroundColor: AppColors.charcoal,
+                foregroundColor: AppColors.textPrimaryOf(context),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),

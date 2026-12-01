@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -129,7 +130,7 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.white,
+        backgroundColor: AppColors.cardOf(ctx),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text('Hapus Komentar?', style: AppTextStyles.h3),
         content: Text(
@@ -404,10 +405,12 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
                         // ── Moment Card ──────────────────────────────────
                         Card(
                           elevation: 0,
-                          color: AppColors.white,
+                          color: AppColors.cardOf(context),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(24),
-                            side: const BorderSide(color: AppColors.divider),
+                            side: BorderSide(
+                              color: AppColors.dividerOf(context),
+                            ),
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Column(
@@ -568,9 +571,11 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
                           Container(
                             padding: const EdgeInsets.all(22),
                             decoration: BoxDecoration(
-                              color: AppColors.white,
+                              color: AppColors.cardOf(context),
                               borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: AppColors.divider),
+                              border: Border.all(
+                                color: AppColors.dividerOf(context),
+                              ),
                             ),
                             child: Text(
                               'Belum ada komentar. Jadilah yang pertama menulis pesan manis di sini ❤️',
@@ -659,11 +664,9 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
               // ── Keyboard-Safe Comment & Reply Input Bar ──────────────────
               Container(
                 decoration: BoxDecoration(
-                  color: AppColors.white,
+                  color: AppColors.cardOf(context),
                   border: Border(
-                    top: BorderSide(
-                      color: AppColors.divider.withValues(alpha: 0.9),
-                    ),
+                    top: BorderSide(color: AppColors.dividerOf(context)),
                   ),
                 ),
                 child: SafeArea(
@@ -726,7 +729,7 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
                                       ? 'Tulis balasan...'
                                       : 'Tambahkan komentar...',
                                   filled: true,
-                                  fillColor: AppColors.softIvory,
+                                  fillColor: AppColors.inputFillOf(context),
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 14,
                                     vertical: 10,
@@ -816,13 +819,13 @@ class _CommentTile extends ConsumerWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: isReply
-            ? AppColors.white.withValues(alpha: 0.85)
-            : AppColors.white,
+            ? AppColors.cardOf(context).withValues(alpha: 0.88)
+            : AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isReply
-              ? AppColors.dustyRose.withValues(alpha: 0.22)
-              : AppColors.divider,
+              ? AppColors.accentOf(context).withValues(alpha: 0.25)
+              : AppColors.dividerOf(context),
         ),
       ),
       child: Row(
@@ -846,8 +849,8 @@ class _CommentTile extends ConsumerWidget {
                         style: AppTextStyles.labelMedium.copyWith(
                           fontSize: 13,
                           color: isDeleted
-                              ? AppColors.textSecondary
-                              : AppColors.charcoal,
+                              ? AppColors.textSecondaryOf(context)
+                              : AppColors.textPrimaryOf(context),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -876,7 +879,7 @@ class _CommentTile extends ConsumerWidget {
                     text: TextSpan(
                       style: AppTextStyles.bodyMedium.copyWith(
                         fontSize: 13.5,
-                        color: AppColors.charcoal,
+                        color: AppColors.textPrimaryOf(context),
                       ),
                       children: [
                         if (isReply &&

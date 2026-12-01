@@ -43,24 +43,26 @@ class MoodHistoryCard extends StatelessWidget {
         );
       },
       child: Material(
-        color: AppColors.white,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
-          splashColor: AppColors.dustyRose.withValues(alpha: 0.08),
-          highlightColor: AppColors.warmGray.withValues(alpha: 0.25),
+          splashColor: AppColors.accentOf(context).withValues(alpha: 0.08),
+          highlightColor: AppColors.inputFillOf(context),
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: AppColors.divider.withValues(alpha: 0.85),
+                color: AppColors.dividerOf(context),
                 width: 1,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.charcoal.withValues(alpha: 0.035),
+                  color: Colors.black.withValues(
+                    alpha: AppColors.isDark(context) ? 0.24 : 0.035,
+                  ),
                   blurRadius: 10,
                   offset: const Offset(0, 3),
                 ),
@@ -96,7 +98,7 @@ class MoodHistoryCard extends StatelessWidget {
                         style: AppTextStyles.labelLarge.copyWith(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.charcoal,
+                          color: AppColors.textPrimaryOf(context),
                           height: 1.25,
                         ),
                         maxLines: 1,
@@ -150,7 +152,7 @@ class MoodHistoryCard extends StatelessWidget {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      color: AppColors.white,
+                      color: AppColors.cardOf(context),
                       elevation: 3,
                       onSelected: (action) {
                         switch (action) {
@@ -165,10 +167,10 @@ class MoodHistoryCard extends StatelessWidget {
                           value: _CardMenuAction.viewDetails,
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.info_outline_rounded,
                                 size: 18,
-                                color: AppColors.charcoal,
+                                color: AppColors.textPrimaryOf(context),
                               ),
                               const SizedBox(width: 10),
                               Text(

@@ -27,16 +27,42 @@ class AppTheme {
       ),
     );
 
+    final lightTextTheme = GoogleFonts.plusJakartaSansTextTheme(
+      base.textTheme,
+    ).apply(
+      bodyColor: AppColors.charcoal,
+      displayColor: AppColors.charcoal,
+    );
+
     return base.copyWith(
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme),
+      textTheme: lightTextTheme,
+      iconTheme: const IconThemeData(color: AppColors.charcoal),
       appBarTheme: AppBarTheme(
         elevation: 0,
         scrolledUnderElevation: 0,
         backgroundColor: AppColors.scaffoldBackground,
         foregroundColor: AppColors.charcoal,
+        iconTheme: const IconThemeData(color: AppColors.charcoal),
+        actionsIconTheme: const IconThemeData(color: AppColors.charcoal),
         centerTitle: true,
-        titleTextStyle: AppTextStyles.h3,
+        titleTextStyle: AppTextStyles.h3.copyWith(color: AppColors.charcoal),
         systemOverlayStyle: SystemUiOverlayStyle.dark,
+      ),
+      listTileTheme: const ListTileThemeData(
+        textColor: AppColors.charcoal,
+        iconColor: AppColors.charcoal,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.white,
+        titleTextStyle: AppTextStyles.h3.copyWith(color: AppColors.charcoal),
+        contentTextStyle: AppTextStyles.bodyMedium.copyWith(
+          color: AppColors.charcoal,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.white,
+        surfaceTintColor: Colors.transparent,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -152,16 +178,33 @@ class AppTheme {
 
     return base.copyWith(
       textTheme: darkTextTheme,
+      iconTheme: const IconThemeData(color: AppColors.darkTextPrimary),
       appBarTheme: AppBarTheme(
         elevation: 0,
         scrolledUnderElevation: 0,
         backgroundColor: AppColors.darkScaffold,
         foregroundColor: AppColors.darkTextPrimary,
+        iconTheme: const IconThemeData(color: AppColors.darkTextPrimary),
+        actionsIconTheme: const IconThemeData(color: AppColors.darkTextPrimary),
         centerTitle: true,
         titleTextStyle: AppTextStyles.h3.copyWith(
           color: AppColors.darkTextPrimary,
         ),
         systemOverlayStyle: SystemUiOverlayStyle.light,
+      ),
+      listTileTheme: const ListTileThemeData(
+        textColor: AppColors.darkTextPrimary,
+        iconColor: AppColors.darkTextPrimary,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.darkCard,
+        surfaceTintColor: Colors.transparent,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: const Color(0xFF2C2C2C),
+        contentTextStyle: AppTextStyles.bodyMedium.copyWith(
+          color: AppColors.darkTextPrimary,
+        ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(

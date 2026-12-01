@@ -131,25 +131,23 @@ class _MomentReactionBarState extends ConsumerState<MomentReactionBar> {
                     }
                   }
 
+                  final useDark =
+                      widget.darkSurface || AppColors.isDark(context);
                   final bgColor = isSelected
-                      ? AppColors.dustyRose.withValues(
-                          alpha: widget.darkSurface ? 0.32 : 0.18,
-                        )
-                      : (widget.darkSurface
+                      ? AppColors.accentOf(
+                          context,
+                        ).withValues(alpha: useDark ? 0.30 : 0.18)
+                      : (useDark
                             ? Colors.white.withValues(alpha: 0.10)
                             : AppColors.softIvory);
                   final borderColor = isSelected
-                      ? AppColors.dustyRose
-                      : (widget.darkSurface
+                      ? AppColors.accentOf(context)
+                      : (useDark
                             ? Colors.white.withValues(alpha: 0.18)
                             : AppColors.divider);
                   final countColor = isSelected
-                      ? (widget.darkSurface
-                            ? Colors.white
-                            : AppColors.dustyRose)
-                      : (widget.darkSurface
-                            ? Colors.white70
-                            : AppColors.textSecondary);
+                      ? (useDark ? Colors.white : AppColors.dustyRose)
+                      : (useDark ? Colors.white70 : AppColors.textSecondary);
 
                   return Material(
                     color: Colors.transparent,

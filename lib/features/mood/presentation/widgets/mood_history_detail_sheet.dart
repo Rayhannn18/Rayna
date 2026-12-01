@@ -14,7 +14,7 @@ Future<void> showMoodHistoryDetailSheet({
 }) {
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: AppColors.white,
+    backgroundColor: AppColors.cardOf(context),
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -64,7 +64,7 @@ class MoodHistoryDetailSheet extends StatelessWidget {
                 width: 38,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.divider,
+                  color: AppColors.dividerOf(context),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -170,9 +170,9 @@ class MoodHistoryDetailSheet extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               decoration: BoxDecoration(
-                color: AppColors.softIvory,
+                color: AppColors.inputFillOf(context),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.divider),
+                border: Border.all(color: AppColors.dividerOf(context)),
               ),
               child: Row(
                 children: [
@@ -187,7 +187,7 @@ class MoodHistoryDetailSheet extends StatelessWidget {
                       entry.formattedFullDateTime(),
                       style: AppTextStyles.bodyMedium.copyWith(
                         fontSize: 13.5,
-                        color: AppColors.charcoal,
+                        color: AppColors.textPrimaryOf(context),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -209,14 +209,14 @@ class MoodHistoryDetailSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.softIvory,
+                  color: AppColors.inputFillOf(context),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.divider),
+                  border: Border.all(color: AppColors.dividerOf(context)),
                 ),
                 child: Text(
                   entry.note,
                   style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.charcoal,
+                    color: AppColors.textPrimaryOf(context),
                     height: 1.5,
                   ),
                 ),

@@ -58,7 +58,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
     return PopScope(
       canPop: !_downloading,
       child: Dialog(
-        backgroundColor: AppColors.white,
+        backgroundColor: AppColors.cardOf(context),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),

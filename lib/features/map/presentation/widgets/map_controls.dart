@@ -37,6 +37,7 @@ class MapFloatingControls extends ConsumerWidget {
       children: [
         // Map Type Toggle (Satellite vs Normal)
         _buildGlassButton(
+          context: context,
           tooltip: isSatellite ? 'Normal Map' : 'Satellite View',
           icon: isSatellite ? Icons.map_rounded : Icons.satellite_alt_rounded,
           isActive: isSatellite,
@@ -51,6 +52,7 @@ class MapFloatingControls extends ConsumerWidget {
         // Movement Trail Toggle
         if (onToggleTrail != null) ...[
           _buildGlassButton(
+            context: context,
             tooltip: isTrailVisible
                 ? 'Hide Movement Trail'
                 : 'Show Movement Trail',
@@ -64,6 +66,7 @@ class MapFloatingControls extends ConsumerWidget {
         // Fit Both Partners (if partner location available)
         if (hasPartnerLocation) ...[
           _buildGlassButton(
+            context: context,
             tooltip: 'View Both of Us',
             icon: Icons.people_alt_rounded,
             onTap: onFitBoth,
@@ -73,6 +76,7 @@ class MapFloatingControls extends ConsumerWidget {
 
         // My Location Button
         _buildGlassButton(
+          context: context,
           tooltip: 'Center on Me',
           icon: Icons.my_location_rounded,
           onTap: onCenterUser,
@@ -85,7 +89,9 @@ class MapFloatingControls extends ConsumerWidget {
             borderRadius: BorderRadius.circular(18),
             boxShadow: [
               BoxShadow(
-                color: AppColors.charcoal.withValues(alpha: 0.10),
+                color: Colors.black.withValues(
+                  alpha: AppColors.isDark(context) ? 0.34 : 0.10,
+                ),
                 blurRadius: 16,
                 offset: const Offset(0, 4),
               ),
@@ -97,16 +103,19 @@ class MapFloatingControls extends ConsumerWidget {
               filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
               child: Container(
                 decoration: BoxDecoration(
-                  color: AppColors.white.withValues(alpha: 0.88),
+                  color: AppColors.cardOf(context).withValues(alpha: 0.90),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: AppColors.white.withValues(alpha: 0.9),
+                    color: AppColors.isDark(context)
+                        ? AppColors.white.withValues(alpha: 0.12)
+                        : AppColors.white.withValues(alpha: 0.9),
                   ),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _buildIconButton(
+                      context: context,
                       icon: Icons.add_rounded,
                       tooltip: 'Zoom In',
                       onTap: onZoomIn,
@@ -114,9 +123,10 @@ class MapFloatingControls extends ConsumerWidget {
                     Container(
                       height: 1,
                       width: 24,
-                      color: AppColors.divider.withValues(alpha: 0.6),
+                      color: AppColors.dividerOf(context),
                     ),
                     _buildIconButton(
+                      context: context,
                       icon: Icons.remove_rounded,
                       tooltip: 'Zoom Out',
                       onTap: onZoomOut,
@@ -132,17 +142,19 @@ class MapFloatingControls extends ConsumerWidget {
   }
 
   Widget _buildGlassButton({
+    required BuildContext context,
     required IconData icon,
     required String tooltip,
     required VoidCallback onTap,
     bool isActive = false,
   }) {
+    final isDark = AppColors.isDark(context);
     return Container(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: AppColors.charcoal.withValues(alpha: 0.10),
+            color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.10),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -154,7 +166,7 @@ class MapFloatingControls extends ConsumerWidget {
           child: Material(
             color: isActive
                 ? AppColors.dustyRose
-                : AppColors.white.withValues(alpha: 0.88),
+                : AppColors.cardOf(context).withValues(alpha: 0.90),
             child: InkWell(
               onTap: onTap,
               child: Tooltip(
@@ -164,7 +176,9 @@ class MapFloatingControls extends ConsumerWidget {
                   child: Icon(
                     icon,
                     size: 20,
-                    color: isActive ? AppColors.white : AppColors.charcoal,
+                    color: isActive
+                        ? AppColors.white
+                        : AppColors.textPrimaryOf(context),
                   ),
                 ),
               ),
@@ -176,6 +190,7 @@ class MapFloatingControls extends ConsumerWidget {
   }
 
   Widget _buildIconButton({
+    required BuildContext context,
     required IconData icon,
     required String tooltip,
     required VoidCallback onTap,
@@ -186,7 +201,7 @@ class MapFloatingControls extends ConsumerWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Icon(icon, size: 20, color: AppColors.charcoal),
+          child: Icon(icon, size: 20, color: AppColors.textPrimaryOf(context)),
         ),
       ),
     );

@@ -246,9 +246,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             Container(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               decoration: BoxDecoration(
-                color: AppColors.white,
-                border: const Border(
-                  top: BorderSide(color: AppColors.divider, width: 0.8),
+                color: AppColors.cardOf(context),
+                border: Border(
+                  top: BorderSide(
+                    color: AppColors.dividerOf(context),
+                    width: 0.8,
+                  ),
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -347,7 +350,9 @@ class _ChatBubble extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
-                color: isMe ? AppColors.dustyRose : AppColors.white,
+                color: isMe
+                    ? AppColors.dustyRose
+                    : AppColors.cardOf(context),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(20),
                   topRight: const Radius.circular(20),
@@ -356,10 +361,15 @@ class _ChatBubble extends StatelessWidget {
                 ),
                 border: isMe
                     ? null
-                    : Border.all(color: AppColors.divider, width: 0.8),
+                    : Border.all(
+                        color: AppColors.dividerOf(context),
+                        width: 0.8,
+                      ),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.charcoal.withValues(alpha: 0.04),
+                    color: Colors.black.withValues(
+                      alpha: AppColors.isDark(context) ? 0.22 : 0.04,
+                    ),
                     blurRadius: 4,
                     offset: const Offset(0, 2),
                   ),
@@ -373,7 +383,9 @@ class _ChatBubble extends StatelessWidget {
                   Text(
                     message.text,
                     style: TextStyle(
-                      color: isMe ? Colors.white : AppColors.charcoal,
+                      color: isMe
+                          ? Colors.white
+                          : AppColors.textPrimaryOf(context),
                       fontSize: 14.5,
                       height: 1.35,
                     ),
@@ -382,7 +394,9 @@ class _ChatBubble extends StatelessWidget {
                   Text(
                     timeString,
                     style: TextStyle(
-                      color: isMe ? Colors.white70 : AppColors.textSecondary,
+                      color: isMe
+                          ? Colors.white70
+                          : AppColors.textSecondaryOf(context),
                       fontSize: 10.5,
                     ),
                   ),

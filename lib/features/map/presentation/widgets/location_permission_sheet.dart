@@ -53,11 +53,11 @@ class LocationPermissionSheet extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: AppColors.charcoal.withValues(alpha: 0.14),
+            color: Colors.black.withValues(alpha: 0.22),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
@@ -113,9 +113,9 @@ class LocationPermissionSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.softIvory,
+                  color: AppColors.inputFillOf(context),
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppColors.divider),
+                  border: Border.all(color: AppColors.dividerOf(context)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -220,7 +220,7 @@ class _StepRow extends StatelessWidget {
           child: Text(
             text,
             style: AppTextStyles.bodySmall.copyWith(
-              color: AppColors.charcoal,
+              color: AppColors.textPrimaryOf(context),
               height: 1.35,
             ),
           ),

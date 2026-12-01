@@ -300,7 +300,7 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
-                  side: const BorderSide(color: AppColors.divider),
+                  side: BorderSide(color: AppColors.dividerOf(context)),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Column(
@@ -538,7 +538,7 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
                         child: Text(
                           caption,
                           style: AppTextStyles.bodyMedium.copyWith(
-                            color: AppColors.charcoal,
+                            color: AppColors.textPrimaryOf(context),
                           ),
                         ),
                       ),
@@ -583,21 +583,21 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: AppColors.warmGray.withValues(
-                                          alpha: 0.45,
-                                        ),
+                                        color: AppColors.inputFillOf(context),
                                         borderRadius: BorderRadius.circular(18),
                                         border: Border.all(
-                                          color: AppColors.divider,
+                                          color: AppColors.dividerOf(context),
                                         ),
                                       ),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          const Icon(
+                                          Icon(
                                             Icons.chat_bubble_outline_rounded,
                                             size: 15,
-                                            color: AppColors.charcoal,
+                                            color: AppColors.textPrimaryOf(
+                                              context,
+                                            ),
                                           ),
                                           const SizedBox(width: 5),
                                           Text(
@@ -606,7 +606,10 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
                                                 : 'Comment',
                                             style: AppTextStyles.labelSmall
                                                 .copyWith(
-                                                  color: AppColors.charcoal,
+                                                  color:
+                                                      AppColors.textPrimaryOf(
+                                                        context,
+                                                      ),
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                           ),

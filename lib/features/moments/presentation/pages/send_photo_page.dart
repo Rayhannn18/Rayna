@@ -121,9 +121,9 @@ class _SendPhotoPageState extends ConsumerState<SendPhotoPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         title: Text('Share a Moment', style: AppTextStyles.h3),
@@ -240,9 +240,12 @@ class _SendPhotoPageState extends ConsumerState<SendPhotoPage> {
             Container(
               height: 240,
               decoration: BoxDecoration(
-                color: AppColors.warmGray.withValues(alpha: 0.35),
+                color: AppColors.inputFillOf(context),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: AppColors.divider, width: 1.5),
+                border: Border.all(
+                  color: AppColors.dividerOf(context),
+                  width: 1.5,
+                ),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -310,19 +313,19 @@ class _SendPhotoPageState extends ConsumerState<SendPhotoPage> {
             decoration: InputDecoration(
               hintText: 'Add a sweet note or feeling about this moment...',
               filled: true,
-              fillColor: AppColors.softIvory,
+              fillColor: AppColors.inputFillOf(context),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(18),
-                borderSide: const BorderSide(color: AppColors.divider),
+                borderSide: BorderSide(color: AppColors.dividerOf(context)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(18),
-                borderSide: const BorderSide(color: AppColors.divider),
+                borderSide: BorderSide(color: AppColors.dividerOf(context)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(18),
-                borderSide: const BorderSide(
-                  color: AppColors.dustyRose,
+                borderSide: BorderSide(
+                  color: AppColors.accentOf(context),
                   width: 1.5,
                 ),
               ),

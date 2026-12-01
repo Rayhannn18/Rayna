@@ -20,7 +20,7 @@ class MoodHistoryFilterBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.warmGray.withValues(alpha: 0.55),
+        color: AppColors.inputFillOf(context),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -68,7 +68,9 @@ class _FilterPill extends StatelessWidget {
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.white : Colors.transparent,
+            color: isSelected
+                ? AppColors.cardOf(context)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             boxShadow: isSelected
                 ? [

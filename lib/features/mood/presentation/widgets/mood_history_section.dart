@@ -35,7 +35,7 @@ class MoodHistorySection extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.white,
+        backgroundColor: AppColors.cardOf(ctx),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text('Delete Mood Entry?', style: AppTextStyles.h3),
         content: Text(
@@ -310,7 +310,7 @@ class _MoodHistoryEmptyState extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.divider.withValues(alpha: 0.85)),
       ),
@@ -335,7 +335,7 @@ class _MoodHistoryEmptyState extends StatelessWidget {
             'No mood history yet',
             style: AppTextStyles.labelLarge.copyWith(
               fontSize: 15,
-              color: AppColors.charcoal,
+              color: AppColors.textPrimaryOf(context),
             ),
           ),
           const SizedBox(height: 4),
@@ -361,7 +361,7 @@ class _UnpairedHistoryCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.divider.withValues(alpha: 0.85)),
       ),
@@ -411,7 +411,7 @@ class _MoodHistoryErrorCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.error.withValues(alpha: 0.25)),
       ),
@@ -463,7 +463,7 @@ class _MoodHistorySkeleton extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             decoration: BoxDecoration(
-              color: AppColors.white,
+              color: AppColors.cardOf(context),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: AppColors.divider.withValues(alpha: 0.7),
