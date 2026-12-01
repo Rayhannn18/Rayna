@@ -14,30 +14,100 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val WIDGET_CHANNEL = "com.rayhan.rayna/home_widgets"
         private const val UPDATER_CHANNEL = "com.rayhan.rayna/app_updater"
+        private const val EXTRA_WIDGET_ROUTE = "widget_route"
+    }
+
+    private var widgetChannel: MethodChannel? = null
+    private var pendingWidgetRoute: String? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureWidgetRoute(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureWidgetRoute(intent)
+    }
+
+    private fun captureWidgetRoute(intent: Intent?) {
+        val route = intent?.getStringExtra(EXTRA_WIDGET_ROUTE)?.trim()
+        if (!route.isNullOrEmpty()) {
+            intent.removeExtra(EXTRA_WIDGET_ROUTE)
+            if (widgetChannel != null) {
+                widgetChannel?.invokeMethod("onWidgetRoute", route)
+            } else {
+                pendingWidgetRoute = route
+            }
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIDGET_CHANNEL)
-            .setMethodCallHandler { call, result ->
+        widgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIDGET_CHANNEL)
+        widgetChannel?.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "getInitialWidgetRoute" -> {
+                        val route = pendingWidgetRoute
+                        pendingWidgetRoute = null
+                        result.success(route)
+                    }
+
+                    "consumePendingWidgetReaction" -> {
+                        val prefs = getSharedPreferences(
+                            RaynaMomentWidgetProvider.PREFS_NAME,
+                            Context.MODE_PRIVATE
+                        )
+                        val pending = prefs.getString(
+                            RaynaMomentWidgetProvider.KEY_PENDING_REACTION,
+                            null
+                        )
+                        if (pending != null) {
+                            prefs.edit()
+                                .remove(RaynaMomentWidgetProvider.KEY_PENDING_REACTION)
+                                .apply()
+                        }
+                        result.success(pending)
+                    }
+
                     "updateMomentWidget" -> {
                         try {
                             val sender = call.argument<String>("senderName") ?: "Partner"
                             val caption = call.argument<String>("caption") ?: ""
                             val timeLabel = call.argument<String>("timeLabel") ?: ""
                             val imageBytes = call.argument<ByteArray>("imageBytes")
+                            val pairId = call.argument<String>("pairId") ?: ""
+                            val momentId = call.argument<String>("momentId") ?: ""
+                            val uid = call.argument<String>("uid") ?: ""
+                            val userName = call.argument<String>("userName") ?: "Partner"
+                            val idToken = call.argument<String>("idToken") ?: ""
 
                             val prefs = getSharedPreferences(
                                 RaynaMomentWidgetProvider.PREFS_NAME,
                                 Context.MODE_PRIVATE
                             )
-                            prefs.edit()
+                            val editor = prefs.edit()
                                 .putString(RaynaMomentWidgetProvider.KEY_MOMENT_SENDER, sender)
                                 .putString(RaynaMomentWidgetProvider.KEY_MOMENT_CAPTION, caption)
                                 .putString(RaynaMomentWidgetProvider.KEY_MOMENT_TIME, timeLabel)
-                                .apply()
+                            if (pairId.isNotBlank()) {
+                                editor.putString(RaynaMomentWidgetProvider.KEY_MOMENT_PAIR_ID, pairId)
+                            }
+                            if (momentId.isNotBlank()) {
+                                editor.putString(RaynaMomentWidgetProvider.KEY_MOMENT_ID, momentId)
+                            }
+                            if (uid.isNotBlank()) {
+                                editor.putString(RaynaMomentWidgetProvider.KEY_MOMENT_UID, uid)
+                            }
+                            if (userName.isNotBlank()) {
+                                editor.putString(RaynaMomentWidgetProvider.KEY_MOMENT_USER_NAME, userName)
+                            }
+                            if (idToken.isNotBlank()) {
+                                editor.putString(RaynaMomentWidgetProvider.KEY_AUTH_ID_TOKEN, idToken)
+                            }
+                            editor.apply()
 
                             if (imageBytes != null && imageBytes.isNotEmpty()) {
                                 val file = File(filesDir, RaynaMomentWidgetProvider.MOMENT_IMAGE_FILE)

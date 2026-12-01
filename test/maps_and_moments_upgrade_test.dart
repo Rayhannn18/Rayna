@@ -34,14 +34,17 @@ void main() {
       expect(SpeedSmoother.formatKmh(second), '54 km/h');
     });
 
-    test('hides vehicle speed badge when stationary or walking (< 10 km/h)', () {
-      expect(SpeedSmoother.formatVehicleSpeedBadge(null), isNull);
-      expect(SpeedSmoother.formatVehicleSpeedBadge(0.0), isNull);
-      expect(SpeedSmoother.formatVehicleSpeedBadge(5.5), isNull);
-      expect(SpeedSmoother.formatVehicleSpeedBadge(9.9), isNull);
-      expect(SpeedSmoother.formatVehicleSpeedBadge(10.0), '10 km/h');
-      expect(SpeedSmoother.formatVehicleSpeedBadge(42.4), '42 km/h');
-    });
+    test(
+      'hides vehicle speed badge when stationary or walking (< 10 km/h)',
+      () {
+        expect(SpeedSmoother.formatVehicleSpeedBadge(null), isNull);
+        expect(SpeedSmoother.formatVehicleSpeedBadge(0.0), isNull);
+        expect(SpeedSmoother.formatVehicleSpeedBadge(5.5), isNull);
+        expect(SpeedSmoother.formatVehicleSpeedBadge(9.9), isNull);
+        expect(SpeedSmoother.formatVehicleSpeedBadge(10.0), '10 km/h');
+        expect(SpeedSmoother.formatVehicleSpeedBadge(42.4), '42 km/h');
+      },
+    );
   });
 
   group('LocationStatusHelper', () {
@@ -68,11 +71,11 @@ void main() {
       expect(status, LiveLocationStatus.updating);
     });
 
-    test('returns offline for stale data older than 3 minutes', () {
+    test('returns offline for stale data older than 5 minutes', () {
       final status = LocationStatusHelper.resolve(
         isSharing: true,
         hasCoordinates: true,
-        lastUpdatedAt: now.subtract(const Duration(minutes: 5)),
+        lastUpdatedAt: now.subtract(const Duration(minutes: 6)),
         now: now,
       );
       expect(status, LiveLocationStatus.offline);
@@ -92,7 +95,7 @@ void main() {
   group('GpsNoiseFilter', () {
     final t0 = DateTime(2026, 12, 1, 10, 0, 0);
 
-    test('rejects very poor accuracy updates after first fix', () {
+    test('rejects very poor accuracy updates (> 150m) after first fix', () {
       final accepted = GpsNoiseFilter.shouldAccept(
         previousLat: -6.2088,
         previousLng: 106.8456,
@@ -100,7 +103,7 @@ void main() {
         newLat: -6.2089,
         newLng: 106.8457,
         newTime: t0.add(const Duration(seconds: 5)),
-        accuracyMeters: 95.0,
+        accuracyMeters: 200.0,
       );
       expect(accepted, isFalse);
     });

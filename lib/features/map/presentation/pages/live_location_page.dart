@@ -341,6 +341,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
       await _positionSubscription?.cancel();
       _positionSubscription = null;
       _speedSmoother.reset();
+      ref.read(isLocationSharingEnabledProvider.notifier).state = false;
       if (mounted) {
         setState(() {
           _isSharingLocation = false;
@@ -381,6 +382,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
       }
     }
 
+    ref.read(isLocationSharingEnabledProvider.notifier).state = true;
     setState(() => _isSharingLocation = true);
     if (activePairId != null && activePairId.isNotEmpty && uid != null) {
       await locationService.setSharingStatus(
@@ -746,8 +748,10 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
 
   Set<Marker> _buildMarkers({
     required LatLng? partnerLatLng,
+    required bool showPartnerMarker,
     required bool isPartnerLive,
     required String partnerName,
+    required String partnerLastSeenLabel,
     required double? distanceKm,
     required String? mySpeedBadge,
     required String? partnerSpeedBadge,
@@ -774,11 +778,15 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
       );
     }
 
-    // 2. Partner marker (only visible when partner is actively sharing & fresh)
-    if (partnerLatLng != null && isPartnerLive) {
+    // 2. Partner marker (visible whenever partner has sharing enabled;
+    // shows "Last seen ..." when delayed instead of vanishing completely)
+    if (partnerLatLng != null && showPartnerMarker) {
       final partnerSnippetParts = <String>[
         if (distanceKm != null) '${distanceKm.toStringAsFixed(1)} km away',
-        ?partnerSpeedBadge,
+        if (isPartnerLive) ...[
+          ?partnerSpeedBadge,
+        ] else
+          'Last seen $partnerLastSeenLabel',
       ];
       markers.add(
         Marker(
@@ -792,7 +800,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
             title: partnerName,
             snippet: partnerSnippetParts.isNotEmpty
                 ? partnerSnippetParts.join(' • ')
-                : 'Live',
+                : (isPartnerLive ? 'Live' : 'Last seen $partnerLastSeenLabel'),
           ),
         ),
       );
@@ -941,11 +949,12 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     );
 
     final isPartnerLive = partnerStatus == LiveLocationStatus.live;
+    final showPartnerMarker = isPartnerSharingLoc && rawPartnerLatLng != null;
     final partnerSpeedBadge = isPartnerLive
         ? SpeedSmoother.formatVehicleSpeedBadge(partnerSpeedKmh)
         : null;
 
-    if (rawPartnerLatLng != null && isPartnerLive) {
+    if (rawPartnerLatLng != null && showPartnerMarker) {
       _animatePartnerMarkerTo(rawPartnerLatLng);
     }
 
@@ -959,7 +968,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     double? distanceKm;
     if (_currentLatLng != null &&
         displayPartnerLatLng != null &&
-        isPartnerLive) {
+        showPartnerMarker) {
       final meters = Geolocator.distanceBetween(
         _currentLatLng!.latitude,
         _currentLatLng!.longitude,
@@ -989,15 +998,18 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     final bottomPadding = MediaQuery.of(context).padding.bottom;
     final panelBottom = bottomPadding + 12.0;
 
+    final partnerLastSeen = _formatRelativeTime(partnerLocTimestamp);
     final markers = _buildMarkers(
       partnerLatLng: displayPartnerLatLng,
+      showPartnerMarker: showPartnerMarker,
       isPartnerLive: isPartnerLive,
       partnerName: partnerName,
+      partnerLastSeenLabel: partnerLastSeen,
       distanceKm: distanceKm,
       mySpeedBadge: mySpeedBadge,
       partnerSpeedBadge: partnerSpeedBadge,
     );
-    final polylines = _buildPolylines(isPartnerLive: isPartnerLive);
+    final polylines = _buildPolylines(isPartnerLive: showPartnerMarker);
 
     final needsPermissionBanner =
         _permissionState != LocationPermissionState.grantedAlways;
@@ -1088,7 +1100,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
                 }
               },
               hasPartnerLocation:
-                  paired && displayPartnerLatLng != null && isPartnerLive,
+                  paired && displayPartnerLatLng != null && showPartnerMarker,
             ),
           ),
 
@@ -1164,7 +1176,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
               Positioned(
                 left: 16,
                 right: 16,
-                bottom: panelBottom + 148,
+                bottom: panelBottom + 174,
                 child: MapReactionPickerBar(
                   onSelectEmoji: (emoji) => _sendMapReaction(
                     pairId: activePairId,
@@ -1178,11 +1190,11 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
             else
               Positioned(
                 left: 16,
-                bottom: panelBottom + 146,
+                bottom: panelBottom + 172,
                 child: Material(
-                  color: Colors.white.withValues(alpha: 0.94),
+                  color: AppColors.cardOf(context).withValues(alpha: 0.94),
                   elevation: 4,
-                  shadowColor: AppColors.charcoal.withValues(alpha: 0.18),
+                  shadowColor: Colors.black.withValues(alpha: 0.22),
                   borderRadius: BorderRadius.circular(24),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(24),
@@ -1195,7 +1207,9 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(24),
                         border: Border.all(
-                          color: AppColors.dustyRose.withValues(alpha: 0.35),
+                          color: AppColors.accentOf(
+                            context,
+                          ).withValues(alpha: 0.38),
                         ),
                       ),
                       child: Row(
@@ -1206,7 +1220,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
                           Text(
                             'React',
                             style: AppTextStyles.labelLarge.copyWith(
-                              color: AppColors.charcoal,
+                              color: AppColors.textPrimaryOf(context),
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                             ),

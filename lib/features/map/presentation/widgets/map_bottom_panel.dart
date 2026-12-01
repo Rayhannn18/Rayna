@@ -48,12 +48,17 @@ class MapBottomInfoPanel extends StatelessWidget {
       return _buildUnpairedCard(context);
     }
 
+    final isDark = AppColors.isDark(context);
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textSecondary = AppColors.textSecondaryOf(context);
+    final dividerColor = AppColors.dividerOf(context);
+
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: AppColors.charcoal.withValues(alpha: 0.10),
+            color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.10),
             blurRadius: 20,
             offset: const Offset(0, 6),
           ),
@@ -66,10 +71,14 @@ class MapBottomInfoPanel extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: AppColors.white.withValues(alpha: 0.94),
+              color: isDark
+                  ? AppColors.darkCard.withValues(alpha: 0.92)
+                  : AppColors.white.withValues(alpha: 0.94),
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
-                color: AppColors.white.withValues(alpha: 0.95),
+                color: isDark
+                    ? AppColors.white.withValues(alpha: 0.12)
+                    : AppColors.white.withValues(alpha: 0.95),
               ),
             ),
             child: Column(
@@ -105,6 +114,7 @@ class MapBottomInfoPanel extends StatelessWidget {
                             style: AppTextStyles.labelLarge.copyWith(
                               fontWeight: FontWeight.w700,
                               fontSize: 13,
+                              color: textPrimary,
                             ),
                           ),
                           Text(
@@ -113,7 +123,7 @@ class MapBottomInfoPanel extends StatelessWidget {
                                 : 'Awaiting live signal',
                             style: AppTextStyles.bodySmall.copyWith(
                               fontSize: 11,
-                              color: AppColors.textSecondary,
+                              color: textSecondary,
                             ),
                           ),
                         ],
@@ -158,7 +168,7 @@ class MapBottomInfoPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
 
-                const Divider(height: 1, color: AppColors.divider),
+                Divider(height: 1, color: dividerColor),
                 const SizedBox(height: 8),
 
                 // ── Bottom Row: Battery & Speed Statuses ──────────────────────
@@ -167,6 +177,7 @@ class MapBottomInfoPanel extends StatelessWidget {
                     // Partner Battery & Speed
                     Expanded(
                       child: _buildBatteryTile(
+                        context: context,
                         label: partnerName ?? 'Partner',
                         level: partnerBatteryLevel,
                         isCharging: isPartnerCharging,
@@ -177,11 +188,12 @@ class MapBottomInfoPanel extends StatelessWidget {
                     Container(
                       width: 1,
                       height: 30,
-                      color: AppColors.divider.withValues(alpha: 0.8),
+                      color: dividerColor.withValues(alpha: 0.8),
                     ),
                     // My Battery & Speed
                     Expanded(
                       child: _buildBatteryTile(
+                        context: context,
                         label: 'You',
                         level: myBatteryLevel,
                         isCharging: isMyCharging,
@@ -200,12 +212,15 @@ class MapBottomInfoPanel extends StatelessWidget {
   }
 
   Widget _buildBatteryTile({
+    required BuildContext context,
     required String label,
     required int? level,
     required bool isCharging,
     String? speedText,
     required bool isPartner,
   }) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textSecondary = AppColors.textSecondaryOf(context);
     final hasData = level != null;
     final isLow = hasData && level <= 19;
 
@@ -230,7 +245,7 @@ class MapBottomInfoPanel extends StatelessWidget {
     } else if (isLow) {
       iconColor = AppColors.error;
     } else {
-      iconColor = AppColors.charcoal;
+      iconColor = textPrimary;
     }
 
     return Padding(
@@ -247,7 +262,7 @@ class MapBottomInfoPanel extends StatelessWidget {
                   label,
                   style: AppTextStyles.bodySmall.copyWith(
                     fontSize: 11,
-                    color: AppColors.textSecondary,
+                    color: textSecondary,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -258,7 +273,7 @@ class MapBottomInfoPanel extends StatelessWidget {
                       hasData ? '$level%' : '--',
                       style: AppTextStyles.bodyMedium.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: isLow ? AppColors.error : AppColors.charcoal,
+                        color: isLow ? AppColors.error : textPrimary,
                         fontSize: 13,
                       ),
                     ),
@@ -279,16 +294,18 @@ class MapBottomInfoPanel extends StatelessWidget {
                             vertical: 1.5,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.softIvory,
+                            color: AppColors.inputFillOf(context),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.divider),
+                            border: Border.all(
+                              color: AppColors.dividerOf(context),
+                            ),
                           ),
                           child: Text(
                             speedText,
                             style: AppTextStyles.bodySmall.copyWith(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.charcoal,
+                              color: textPrimary,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

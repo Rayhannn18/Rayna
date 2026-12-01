@@ -10,16 +10,38 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.Toast
+import org.json.JSONObject
 import java.io.File
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.concurrent.thread
 
 /**
  * Frosted dark-glass Rayna Photo Widget modeled after the lock-screen card
  * reference: rounded left photo thumbnail, "Name · Time" header, bold white
- * caption, and bottom row of quick reaction & camera buttons.
+ * caption, and bottom row of background quick reaction & camera buttons.
  */
 class RaynaMomentWidgetProvider : AppWidgetProvider() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_WIDGET_REACT) {
+            val emoji = intent.getStringExtra(EXTRA_EMOJI) ?: return
+            val label = intent.getStringExtra(EXTRA_LABEL) ?: "Love"
+            val actionId = intent.getStringExtra(EXTRA_ACTION_ID) ?: "react_love"
+            handleQuickReaction(context, emoji, label, actionId)
+        }
+    }
 
     override fun onUpdate(
         context: Context,
@@ -31,12 +53,137 @@ class RaynaMomentWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    private fun handleQuickReaction(
+        context: Context,
+        emoji: String,
+        label: String,
+        actionId: String
+    ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pairId = prefs.getString(KEY_MOMENT_PAIR_ID, "") ?: ""
+        val momentId = prefs.getString(KEY_MOMENT_ID, "") ?: ""
+        val uid = prefs.getString(KEY_MOMENT_UID, "") ?: ""
+        val displayName = prefs.getString(KEY_MOMENT_USER_NAME, "Partner") ?: "Partner"
+        val idToken = prefs.getString(KEY_AUTH_ID_TOKEN, "") ?: ""
+
+        if (pairId.isBlank() || momentId.isBlank() || uid.isBlank()) {
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(
+                    context,
+                    "Buka Rayna sekali dulu untuk menyambungkan reaksi",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            return
+        }
+
+        // Immediate tactile feedback without opening the app
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context, "Reaksi $emoji terkirim!", Toast.LENGTH_SHORT).show()
+        }
+
+        val pendingResult = goAsync()
+        thread {
+            var synced = false
+            try {
+                if (idToken.isNotBlank()) {
+                    synced = patchReactionToFirestore(
+                        pairId = pairId,
+                        momentId = momentId,
+                        uid = uid,
+                        displayName = displayName,
+                        emoji = emoji,
+                        label = label,
+                        actionId = actionId,
+                        idToken = idToken
+                    )
+                }
+            } catch (_: Exception) {
+                synced = false
+            }
+
+            if (!synced) {
+                // Queue for automatic flush next time Rayna opens (zero-loss fallback)
+                val queued = JSONObject().apply {
+                    put("pairId", pairId)
+                    put("momentId", momentId)
+                    put("emoji", emoji)
+                    put("label", label)
+                    put("actionId", actionId)
+                }
+                prefs.edit().putString(KEY_PENDING_REACTION, queued.toString()).apply()
+            }
+
+            pendingResult.finish()
+        }
+    }
+
+    private fun patchReactionToFirestore(
+        pairId: String,
+        momentId: String,
+        uid: String,
+        displayName: String,
+        emoji: String,
+        label: String,
+        actionId: String,
+        idToken: String
+    ): Boolean {
+        val endpoint =
+            "https://firestore.googleapis.com/v1/projects/closer-3e8d7/databases/(default)/documents/" +
+                "pairs/$pairId/moments/$momentId/reactions/$uid"
+
+        val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val nowIso = isoFormat.format(Date())
+
+        val fields = JSONObject().apply {
+            put("uid", JSONObject().put("stringValue", uid))
+            put("displayName", JSONObject().put("stringValue", displayName))
+            put("emoji", JSONObject().put("stringValue", emoji))
+            put("label", JSONObject().put("stringValue", label))
+            put("actionId", JSONObject().put("stringValue", actionId))
+            put("momentId", JSONObject().put("stringValue", momentId))
+            put("pairId", JSONObject().put("stringValue", pairId))
+            put("createdAt", JSONObject().put("timestampValue", nowIso))
+        }
+        val payload = JSONObject().put("fields", fields).toString()
+
+        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "PATCH"
+            connectTimeout = 7000
+            readTimeout = 7000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $idToken")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+        }
+        return try {
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload)
+            }
+            conn.responseCode in 200..299
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     companion object {
         const val PREFS_NAME = "rayna_home_widgets"
         const val KEY_MOMENT_SENDER = "moment_sender"
         const val KEY_MOMENT_CAPTION = "moment_caption"
         const val KEY_MOMENT_TIME = "moment_time"
+        const val KEY_MOMENT_PAIR_ID = "moment_pair_id"
+        const val KEY_MOMENT_ID = "moment_id"
+        const val KEY_MOMENT_UID = "moment_uid"
+        const val KEY_MOMENT_USER_NAME = "moment_user_name"
+        const val KEY_AUTH_ID_TOKEN = "auth_id_token"
+        const val KEY_PENDING_REACTION = "pending_widget_reaction"
         const val MOMENT_IMAGE_FILE = "rayna_latest_moment.jpg"
+
+        const val ACTION_WIDGET_REACT = "com.rayhan.rayna.ACTION_WIDGET_REACT"
+        private const val EXTRA_EMOJI = "extra_emoji"
+        private const val EXTRA_LABEL = "extra_label"
+        private const val EXTRA_ACTION_ID = "extra_action_id"
 
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -45,6 +192,27 @@ class RaynaMomentWidgetProvider : AppWidgetProvider() {
             for (id in ids) {
                 updateWidget(context, manager, id)
             }
+        }
+
+        private fun buildReactionBroadcast(
+            context: Context,
+            requestCode: Int,
+            emoji: String,
+            label: String,
+            actionId: String
+        ): PendingIntent {
+            val intent = Intent(context, RaynaMomentWidgetProvider::class.java).apply {
+                action = ACTION_WIDGET_REACT
+                putExtra(EXTRA_EMOJI, emoji)
+                putExtra(EXTRA_LABEL, label)
+                putExtra(EXTRA_ACTION_ID, actionId)
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         }
 
         private fun updateWidget(
@@ -60,7 +228,8 @@ class RaynaMomentWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_rayna_moment)
 
             val openMomentsIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                action = "com.rayhan.rayna.WIDGET_MOMENTS"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("widget_route", "/moments")
             }
             val openMomentsPending = PendingIntent.getActivity(
@@ -71,7 +240,8 @@ class RaynaMomentWidgetProvider : AppWidgetProvider() {
             )
 
             val openCameraIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                action = "com.rayhan.rayna.WIDGET_SEND"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("widget_route", "/send")
             }
             val openCameraPending = PendingIntent.getActivity(
@@ -82,11 +252,25 @@ class RaynaMomentWidgetProvider : AppWidgetProvider() {
             )
 
             views.setOnClickPendingIntent(R.id.moment_widget_root, openMomentsPending)
-            views.setOnClickPendingIntent(R.id.moment_react_love, openMomentsPending)
-            views.setOnClickPendingIntent(R.id.moment_react_haha, openMomentsPending)
-            views.setOnClickPendingIntent(R.id.moment_react_fire, openMomentsPending)
-            views.setOnClickPendingIntent(R.id.moment_react_aww, openMomentsPending)
             views.setOnClickPendingIntent(R.id.moment_action_camera, openCameraPending)
+
+            // Quick reaction buttons send directly in background WITHOUT opening the app!
+            views.setOnClickPendingIntent(
+                R.id.moment_react_love,
+                buildReactionBroadcast(context, 2001, "❤️", "Love", "react_love")
+            )
+            views.setOnClickPendingIntent(
+                R.id.moment_react_haha,
+                buildReactionBroadcast(context, 2002, "😂", "Haha", "react_haha")
+            )
+            views.setOnClickPendingIntent(
+                R.id.moment_react_fire,
+                buildReactionBroadcast(context, 2003, "🔥", "Fire", "react_fire")
+            )
+            views.setOnClickPendingIntent(
+                R.id.moment_react_aww,
+                buildReactionBroadcast(context, 2004, "🥺", "Aww", "react_aww")
+            )
 
             val imageFile = File(context.filesDir, MOMENT_IMAGE_FILE)
             val bitmap = decodeSafeBitmap(imageFile, maxDim = 640)

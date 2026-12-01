@@ -18,22 +18,35 @@ class MoodPage extends ConsumerStatefulWidget {
 
 class _MoodPageState extends ConsumerState<MoodPage> {
   final noteController = TextEditingController();
+  final _customEmojiController = TextEditingController();
+  final _customLabelController = TextEditingController();
   String? selected;
   bool saving = false;
 
   @override
   void dispose() {
     noteController.dispose();
+    _customEmojiController.dispose();
+    _customLabelController.dispose();
     super.dispose();
   }
 
   Future<void> save() async {
-    if (selected == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Choose a mood first.')));
+    final customEmoji = _customEmojiController.text.trim();
+    final customLabel = _customLabelController.text.trim();
+
+    if (selected == null && customEmoji.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih mood atau ketik emote bebas dulu ya.'),
+        ),
+      );
       return;
     }
+
+    final resolvedMood = customLabel.isNotEmpty
+        ? customLabel
+        : (selected ?? customEmoji);
 
     final userData = ref.read(currentUserDocumentProvider).valueOrNull?.data();
     final pair = userData?['activePairId'] as String?;
@@ -53,12 +66,15 @@ class _MoodPageState extends ConsumerState<MoodPage> {
           .read(moodServiceProvider)
           .setMood(
             pairId: pair,
-            mood: selected!,
+            mood: resolvedMood,
+            customEmoji: customEmoji.isNotEmpty ? customEmoji : null,
             note: noteController.text,
             displayName: displayName,
           );
       if (mounted) {
         noteController.clear();
+        _customEmojiController.clear();
+        _customLabelController.clear();
         FocusScope.of(context).unfocus();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -122,19 +138,20 @@ class _MoodPageState extends ConsumerState<MoodPage> {
             runSpacing: 10,
             children: MoodConfig.checkInMoods.map((m) {
               final isChosen = selected == m.name;
+              final accent = AppColors.accentOf(context);
 
               return ChoiceChip(
                 avatar: Text(m.emoji, style: const TextStyle(fontSize: 16)),
                 label: Text(m.name),
                 selected: isChosen,
-                selectedColor: AppColors.dustyRose.withValues(alpha: 0.20),
-                backgroundColor: AppColors.white,
+                selectedColor: accent.withValues(alpha: 0.22),
+                backgroundColor: AppColors.cardOf(context),
                 side: BorderSide(
-                  color: isChosen ? AppColors.dustyRose : AppColors.divider,
+                  color: isChosen ? accent : AppColors.dividerOf(context),
                   width: isChosen ? 1.5 : 1,
                 ),
                 labelStyle: TextStyle(
-                  color: isChosen ? AppColors.dustyRose : AppColors.charcoal,
+                  color: isChosen ? accent : AppColors.textPrimaryOf(context),
                   fontWeight: isChosen ? FontWeight.w600 : FontWeight.w500,
                 ),
                 shape: RoundedRectangleBorder(
@@ -144,7 +161,107 @@ class _MoodPageState extends ConsumerState<MoodPage> {
               );
             }).toList(),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.cardOf(context),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.dividerOf(context)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Atau pakai emote bebas sesukamu ✨',
+                  style: AppTextStyles.labelLarge.copyWith(
+                    fontSize: 13,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 72,
+                      child: TextField(
+                        controller: _customEmojiController,
+                        textAlign: TextAlign.center,
+                        maxLength: 8,
+                        style: const TextStyle(fontSize: 26),
+                        decoration: InputDecoration(
+                          counterText: '',
+                          hintText: '🫶',
+                          filled: true,
+                          fillColor: AppColors.inputFillOf(context),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: AppColors.dividerOf(context),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: AppColors.dividerOf(context),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: AppColors.accentOf(context),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _customLabelController,
+                        maxLength: 30,
+                        decoration: InputDecoration(
+                          counterText: '',
+                          labelText: 'Nama mood (opsional)',
+                          hintText: 'Misal: Laper, Kangen, Gabut...',
+                          filled: true,
+                          fillColor: AppColors.inputFillOf(context),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: AppColors.dividerOf(context),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: AppColors.dividerOf(context),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: AppColors.accentOf(context),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
           TextField(
             controller: noteController,
             maxLength: 300,
@@ -154,21 +271,21 @@ class _MoodPageState extends ConsumerState<MoodPage> {
               hintText: 'Tell your partner why or what you need...',
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.divider),
+                borderSide: BorderSide(color: AppColors.dividerOf(context)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.divider),
+                borderSide: BorderSide(color: AppColors.dividerOf(context)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(
-                  color: AppColors.dustyRose,
+                borderSide: BorderSide(
+                  color: AppColors.accentOf(context),
                   width: 1.5,
                 ),
               ),
               filled: true,
-              fillColor: AppColors.white,
+              fillColor: AppColors.cardOf(context),
             ),
           ),
           const SizedBox(height: 20),

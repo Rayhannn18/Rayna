@@ -30,6 +30,9 @@ class MapHeaderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textSecondary = AppColors.textSecondaryOf(context);
     final subtitle = paired
         ? (partnerStatus == LiveLocationStatus.live
               ? '${partnerName ?? 'Partner'} • Live'
@@ -56,10 +59,14 @@ class MapHeaderBar extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(
-              color: AppColors.white.withValues(alpha: 0.90),
+              color: isDark
+                  ? AppColors.darkCard.withValues(alpha: 0.90)
+                  : AppColors.white.withValues(alpha: 0.90),
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
-                color: AppColors.white.withValues(alpha: 0.95),
+                color: isDark
+                    ? AppColors.white.withValues(alpha: 0.12)
+                    : AppColors.white.withValues(alpha: 0.95),
               ),
             ),
             child: Row(
@@ -93,6 +100,7 @@ class MapHeaderBar extends StatelessWidget {
                                   : 'Rayna Live Location',
                               style: AppTextStyles.labelLarge.copyWith(
                                 fontWeight: FontWeight.w700,
+                                color: textPrimary,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -107,7 +115,7 @@ class MapHeaderBar extends StatelessWidget {
                         subtitle,
                         style: AppTextStyles.bodySmall.copyWith(
                           fontSize: 11,
-                          color: AppColors.textSecondary,
+                          color: textSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

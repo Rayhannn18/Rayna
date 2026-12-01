@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/update/app_update_dialog.dart';
 import '../../../../core/update/app_update_service.dart';
 import '../../../../features/auth/providers/auth_providers.dart';
@@ -165,6 +166,26 @@ class ProfilePage extends ConsumerWidget {
                             child: const Text('Find Partner'),
                           )
                         : null,
+                  ),
+                  const Divider(height: 1, indent: 56),
+                  ListTile(
+                    leading: Icon(
+                      ref.watch(themeModeProvider) == ThemeMode.dark
+                          ? Icons.dark_mode_rounded
+                          : (ref.watch(themeModeProvider) == ThemeMode.system
+                                ? Icons.brightness_auto_rounded
+                                : Icons.light_mode_rounded),
+                      color: AppColors.accentOf(context),
+                    ),
+                    title: const Text('Tema Aplikasi'),
+                    subtitle: Text(
+                      ThemeModeNotifier.labelFor(ref.watch(themeModeProvider)),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.textSecondary,
+                    ),
+                    onTap: () => _showThemePicker(context, ref),
                   ),
                   const Divider(height: 1, indent: 56),
                   ListTile(
@@ -361,5 +382,85 @@ class ProfilePage extends ConsumerWidget {
         );
       }
     }
+  }
+
+  Future<void> _showThemePicker(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(themeModeProvider);
+    final accent = AppColors.accentOf(context);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.cardOf(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.dividerOf(ctx),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Pilih Tema Aplikasi',
+                  style: AppTextStyles.h3.copyWith(
+                    color: AppColors.textPrimaryOf(ctx),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (final option in const [
+                  (ThemeMode.light, Icons.light_mode_rounded, 'Mode Terang'),
+                  (ThemeMode.dark, Icons.dark_mode_rounded, 'Mode Gelap'),
+                  (
+                    ThemeMode.system,
+                    Icons.brightness_auto_rounded,
+                    'Ikuti Sistem HP',
+                  ),
+                ])
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                    leading: Icon(
+                      option.$2,
+                      color: current == option.$1
+                          ? accent
+                          : AppColors.textSecondaryOf(ctx),
+                    ),
+                    title: Text(
+                      option.$3,
+                      style: AppTextStyles.labelLarge.copyWith(
+                        color: AppColors.textPrimaryOf(ctx),
+                        fontWeight: current == option.$1
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                    trailing: current == option.$1
+                        ? Icon(Icons.check_circle_rounded, color: accent)
+                        : null,
+                    onTap: () {
+                      ref
+                          .read(themeModeProvider.notifier)
+                          .setThemeMode(option.$1);
+                      Navigator.of(ctx).pop();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 }

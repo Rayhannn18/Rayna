@@ -4,6 +4,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
 /// Rayna typography system built on Plus Jakarta Sans.
+///
+/// Primary styles omit an explicit [color] so they automatically inherit
+/// the active theme's foreground color (Charcoal in Light Mode, Soft Ivory
+/// in Dark Mode).
 class AppTextStyles {
   AppTextStyles._();
 
@@ -15,7 +19,6 @@ class AppTextStyles {
     fontFamily: _fontFamily,
     fontSize: 32,
     fontWeight: FontWeight.w700,
-    color: AppColors.textPrimary,
     height: 1.25,
   );
 
@@ -23,7 +26,6 @@ class AppTextStyles {
     fontFamily: _fontFamily,
     fontSize: 24,
     fontWeight: FontWeight.w700,
-    color: AppColors.textPrimary,
     height: 1.3,
   );
 
@@ -31,7 +33,6 @@ class AppTextStyles {
     fontFamily: _fontFamily,
     fontSize: 20,
     fontWeight: FontWeight.w600,
-    color: AppColors.textPrimary,
     height: 1.35,
   );
 
@@ -40,7 +41,6 @@ class AppTextStyles {
     fontFamily: _fontFamily,
     fontSize: 16,
     fontWeight: FontWeight.w400,
-    color: AppColors.textPrimary,
     height: 1.5,
   );
 
@@ -48,7 +48,6 @@ class AppTextStyles {
     fontFamily: _fontFamily,
     fontSize: 14,
     fontWeight: FontWeight.w400,
-    color: AppColors.textPrimary,
     height: 1.5,
   );
 
@@ -65,7 +64,6 @@ class AppTextStyles {
     fontFamily: _fontFamily,
     fontSize: 16,
     fontWeight: FontWeight.w600,
-    color: AppColors.textPrimary,
     height: 1.4,
   );
 
@@ -73,7 +71,6 @@ class AppTextStyles {
     fontFamily: _fontFamily,
     fontSize: 14,
     fontWeight: FontWeight.w600,
-    color: AppColors.textPrimary,
     height: 1.4,
   );
 

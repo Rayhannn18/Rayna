@@ -109,6 +109,8 @@ class NotificationService {
   // Real-time Firestore notification listeners (works on Spark plan too)
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _requestsSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _momentsSub;
+  final Map<String, StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>
+  _momentCommentSubs = {};
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _moodsSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _messagesSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _speedAlertsSub;
@@ -340,6 +342,8 @@ class NotificationService {
   static AndroidNotificationChannel channelForType(String? type) {
     switch (type) {
       case 'moment':
+      case 'moment_comment':
+      case 'comment_reply':
         return momentsChannel;
       case 'mood':
       case 'mood_response':
@@ -733,15 +737,41 @@ class NotificationService {
               final timeLabel = ts != null
                   ? MoodHistoryEntry.formatLocalTime(ts.toDate())
                   : 'Just now';
-              HomeWidgetBridge.updateMomentWidget(
-                senderName: sender,
-                caption: caption,
-                timeLabel: timeLabel,
-                imageUrl: latest['downloadUrl'] as String?,
-              );
+              final currentUser = auth.currentUser;
+              currentUser?.getIdToken().then((token) {
+                HomeWidgetBridge.updateMomentWidget(
+                  senderName: sender,
+                  caption: caption,
+                  timeLabel: timeLabel,
+                  imageUrl: latest['downloadUrl'] as String?,
+                  pairId: cleanPairId,
+                  momentId: doc.id,
+                  uid: uid,
+                  userName: currentUser.displayName ?? 'Partner',
+                  idToken: token,
+                );
+              }).catchError((_) {
+                HomeWidgetBridge.updateMomentWidget(
+                  senderName: sender,
+                  caption: caption,
+                  timeLabel: timeLabel,
+                  imageUrl: latest['downloadUrl'] as String?,
+                  pairId: cleanPairId,
+                  momentId: doc.id,
+                  uid: uid,
+                  userName: currentUser.displayName ?? 'Partner',
+                );
+              });
               break;
             }
           }
+
+          // Keep real-time comment/reply notification listeners synced for recent moments
+          _syncMomentCommentListeners(
+            pairId: cleanPairId,
+            uid: uid,
+            momentIds: snapshot.docs.map((d) => d.id).toList(),
+          );
 
           if (!initialMomentsLoaded) {
             initialMomentsLoaded = true;
@@ -892,9 +922,78 @@ class NotificationService {
         }, onError: (_) {});
   }
 
+  void _syncMomentCommentListeners({
+    required String pairId,
+    required String uid,
+    required List<String> momentIds,
+  }) {
+    final targetIds = momentIds.toSet();
+    final staleIds = _momentCommentSubs.keys
+        .where((id) => !targetIds.contains(id))
+        .toList();
+    for (final staleId in staleIds) {
+      _momentCommentSubs.remove(staleId)?.cancel();
+    }
+
+    for (final momentId in targetIds) {
+      if (_momentCommentSubs.containsKey(momentId)) continue;
+      bool initialCommentsLoaded = false;
+      _momentCommentSubs[momentId] = firestore
+          .collection('pairs')
+          .doc(pairId)
+          .collection('moments')
+          .doc(momentId)
+          .collection('comments')
+          .orderBy('createdAt', descending: true)
+          .limit(5)
+          .snapshots()
+          .listen((snapshot) {
+            if (!initialCommentsLoaded) {
+              initialCommentsLoaded = true;
+              return;
+            }
+            for (final change in snapshot.docChanges) {
+              if (change.type != DocumentChangeType.added) continue;
+              final d = change.doc.data();
+              if (d == null || d['userId'] == uid || d['isDeleted'] == true) {
+                continue;
+              }
+              final sender =
+                  (d['userName'] as String?)?.trim().isNotEmpty == true
+                  ? (d['userName'] as String).trim()
+                  : 'Your partner';
+              final parentId = (d['parentCommentId'] as String?)?.trim() ?? '';
+              final isReply = parentId.isNotEmpty;
+              final text = (d['text'] as String?)?.trim() ?? '';
+
+              displayNotificationFromData({
+                'type': isReply ? 'comment_reply' : 'moment_comment',
+                'eventId': 'cmt_${change.doc.id}',
+                'pairId': pairId,
+                'momentId': momentId,
+                'commentId': change.doc.id,
+                'senderUid': d['userId'] ?? '',
+                'title': isReply
+                    ? 'Rayna · $sender membalas komentarmu'
+                    : 'Rayna · $sender mengomentari momenmu',
+                'body': text.isNotEmpty
+                    ? text
+                    : (isReply
+                          ? 'Membalas komentarmu di sebuah momen ❤️'
+                          : 'Mengomentari momen bersama kalian ❤️'),
+              });
+            }
+          }, onError: (_) {});
+    }
+  }
+
   Future<void> _cancelPairListeners() async {
     _listeningPairId = null;
     await _momentsSub?.cancel();
+    for (final sub in _momentCommentSubs.values) {
+      await sub.cancel();
+    }
+    _momentCommentSubs.clear();
     await _moodsSub?.cancel();
     await _messagesSub?.cancel();
     await _speedAlertsSub?.cancel();

@@ -26,7 +26,7 @@ enum LiveLocationStatus {
 class LocationStatusHelper {
   const LocationStatusHelper._();
 
-  static const Duration staleThreshold = Duration(minutes: 3);
+  static const Duration staleThreshold = Duration(minutes: 5);
 
   static LiveLocationStatus resolve({
     required bool isSharing,
@@ -117,7 +117,9 @@ class SpeedSmoother {
 class GpsNoiseFilter {
   const GpsNoiseFilter._();
 
-  static const double maxAcceptableAccuracyMeters = 65.0;
+  /// Accepts indoor Wi-Fi/cell fused fixes up to 150m while still rejecting
+  /// wildly inaccurate readings and impossible teleport spikes.
+  static const double maxAcceptableAccuracyMeters = 150.0;
   static const double maxPlausibleSpeedKmh = 260.0;
 
   /// Returns `true` if the incoming sample should be accepted.
@@ -130,9 +132,9 @@ class GpsNoiseFilter {
     required DateTime newTime,
     required double accuracyMeters,
   }) {
-    // Always accept the very first fix if coordinates are valid
+    // Always accept the very first fix if coordinates are reasonably valid
     if (previousLat == null || previousLng == null || previousTime == null) {
-      return accuracyMeters <= 150.0;
+      return accuracyMeters <= 250.0;
     }
 
     // Reject very poor accuracy updates once we already have a fix
@@ -237,7 +239,7 @@ class LocationService {
         state == LocationPermissionState.grantedWhileInUse;
   }
 
-  /// Get current one-time GPS fix
+  /// Get current one-time GPS fix with indoor fallback.
   Future<Position?> getCurrentPosition() async {
     final state = await checkDetailedPermission();
     if (state != LocationPermissionState.grantedAlways &&
@@ -253,7 +255,16 @@ class LocationService {
         ),
       );
     } catch (_) {
-      return await Geolocator.getLastKnownPosition();
+      try {
+        return await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 6),
+          ),
+        );
+      } catch (_) {
+        return await Geolocator.getLastKnownPosition();
+      }
     }
   }
 
@@ -296,11 +307,12 @@ class LocationService {
     required bool isSharing,
     double? smoothedSpeedKmh,
     List<Map<String, double>>? trail,
+    bool force = false,
   }) async {
     if (pairId.isEmpty || uid.isEmpty) return;
 
     final now = DateTime.now();
-    if (_lastFirestoreSync != null && _lastSyncedPosition != null) {
+    if (!force && _lastFirestoreSync != null && _lastSyncedPosition != null) {
       final elapsed = now.difference(_lastFirestoreSync!);
       final distanceMoved = Geolocator.distanceBetween(
         _lastSyncedPosition!.latitude,

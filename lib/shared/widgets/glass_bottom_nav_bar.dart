@@ -63,6 +63,7 @@ class GlassBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     return SafeArea(
       top: false,
       left: false,
@@ -74,13 +75,13 @@ class GlassBottomNavBar extends StatelessWidget {
             borderRadius: BorderRadius.circular(30),
             boxShadow: [
               BoxShadow(
-                color: AppColors.charcoal.withValues(alpha: 0.08),
+                color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.08),
                 blurRadius: 24,
                 offset: const Offset(0, 8),
                 spreadRadius: 0,
               ),
               BoxShadow(
-                color: AppColors.dustyRose.withValues(alpha: 0.06),
+                color: AppColors.accentOf(context).withValues(alpha: 0.06),
                 blurRadius: 16,
                 offset: const Offset(0, 2),
                 spreadRadius: 0,
@@ -98,10 +99,14 @@ class GlassBottomNavBar extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.white.withValues(alpha: 0.78),
+                  color: isDark
+                      ? AppColors.darkCard.withValues(alpha: 0.86)
+                      : AppColors.white.withValues(alpha: 0.78),
                   borderRadius: BorderRadius.circular(30),
                   border: Border.all(
-                    color: AppColors.white.withValues(alpha: 0.65),
+                    color: isDark
+                        ? AppColors.white.withValues(alpha: 0.12)
+                        : AppColors.white.withValues(alpha: 0.65),
                     width: 1.2,
                   ),
                 ),
@@ -147,12 +152,16 @@ class _GlassNavItemWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final inactiveColor = AppColors.textPrimaryOf(
+      context,
+    ).withValues(alpha: 0.58);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(22),
-        splashColor: AppColors.dustyRose.withValues(alpha: 0.15),
+        splashColor: accent.withValues(alpha: 0.15),
         highlightColor: Colors.transparent,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
@@ -160,7 +169,7 @@ class _GlassNavItemWidget extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
           decoration: BoxDecoration(
             color: isSelected
-                ? AppColors.dustyRose.withValues(alpha: 0.14)
+                ? accent.withValues(alpha: 0.16)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(22),
           ),
@@ -177,9 +186,7 @@ class _GlassNavItemWidget extends StatelessWidget {
                   isSelected ? item.selectedIcon : item.unselectedIcon,
                   key: ValueKey<bool>(isSelected),
                   size: 22,
-                  color: isSelected
-                      ? AppColors.dustyRose
-                      : AppColors.charcoal.withValues(alpha: 0.55),
+                  color: isSelected ? accent : inactiveColor,
                 ),
               ),
               const SizedBox(height: 3),
@@ -189,9 +196,7 @@ class _GlassNavItemWidget extends StatelessWidget {
                 style: AppTextStyles.labelSmall.copyWith(
                   fontSize: 11,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected
-                      ? AppColors.dustyRose
-                      : AppColors.charcoal.withValues(alpha: 0.60),
+                  color: isSelected ? accent : inactiveColor,
                 ),
                 child: Text(
                   item.label,

@@ -33,6 +33,7 @@ class MoodService {
   Future<String> setMood({
     required String pairId,
     required String mood,
+    String? customEmoji,
     String note = '',
     String? displayName,
   }) async {
@@ -41,9 +42,24 @@ class MoodService {
       throw const MoodException('Pair with your partner first.');
     }
 
-    final moodError = Validators.mood(mood) ?? Validators.moodNote(note);
-    if (moodError != null) {
-      throw MoodException(moodError);
+    final trimmedCustomEmoji = (customEmoji ?? '').trim();
+    final hasCustomEmoji = trimmedCustomEmoji.isNotEmpty;
+    final resolvedMood = mood.trim().isNotEmpty ? mood.trim() : 'Custom Mood';
+
+    if (hasCustomEmoji) {
+      if (resolvedMood.length > 40) {
+        throw const MoodException('Mood label must be 40 characters or less.');
+      }
+      final noteError = Validators.moodNote(note);
+      if (noteError != null) {
+        throw MoodException(noteError);
+      }
+    } else {
+      final moodError =
+          Validators.mood(resolvedMood) ?? Validators.moodNote(note);
+      if (moodError != null) {
+        throw MoodException(moodError);
+      }
     }
 
     final user = _auth.currentUser;
@@ -55,8 +71,10 @@ class MoodService {
     final trimmedName = (displayName ?? user.displayName ?? '').trim();
     final resolvedName = trimmedName.isNotEmpty ? trimmedName : 'You';
     final trimmedNote = note.trim();
-    final category = MoodConfig.categoryFor(mood);
-    final emoji = MoodConfig.emojiFor(mood);
+    final category = MoodConfig.categoryFor(resolvedMood);
+    final emoji = hasCustomEmoji
+        ? trimmedCustomEmoji
+        : MoodConfig.emojiFor(resolvedMood);
 
     final currentMoodRef = _moodsCollection(cleanPairId).doc(uid);
     final historyRef = _historyCollection(cleanPairId).doc();
@@ -66,7 +84,7 @@ class MoodService {
     batch.set(currentMoodRef, {
       'uid': uid,
       'displayName': resolvedName,
-      'mood': mood,
+      'mood': resolvedMood,
       'category': category,
       'emoji': emoji,
       'note': trimmedNote,
@@ -77,7 +95,7 @@ class MoodService {
     batch.set(historyRef, {
       'uid': uid,
       'displayName': resolvedName,
-      'mood': mood,
+      'mood': resolvedMood,
       'category': category,
       'emoji': emoji,
       'note': trimmedNote,

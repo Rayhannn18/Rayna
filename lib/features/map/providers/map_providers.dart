@@ -14,6 +14,9 @@ final mapTypeProvider = StateProvider<MapType>((ref) => MapType.normal);
 /// Provider for tracking whether the map camera is centered on user or partner.
 final isCameraFollowModeProvider = StateProvider<bool>((ref) => true);
 
+/// Shared toggle for whether the current user is actively sharing live location.
+final isLocationSharingEnabledProvider = StateProvider<bool>((ref) => true);
+
 /// Provider for LocationService instance
 final locationServiceProvider = Provider<LocationService>((ref) {
   return LocationService();
