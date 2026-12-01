@@ -33,6 +33,15 @@ void main() {
       expect(second, closeTo(54.0, 0.01));
       expect(SpeedSmoother.formatKmh(second), '54 km/h');
     });
+
+    test('hides vehicle speed badge when stationary or walking (< 10 km/h)', () {
+      expect(SpeedSmoother.formatVehicleSpeedBadge(null), isNull);
+      expect(SpeedSmoother.formatVehicleSpeedBadge(0.0), isNull);
+      expect(SpeedSmoother.formatVehicleSpeedBadge(5.5), isNull);
+      expect(SpeedSmoother.formatVehicleSpeedBadge(9.9), isNull);
+      expect(SpeedSmoother.formatVehicleSpeedBadge(10.0), '10 km/h');
+      expect(SpeedSmoother.formatVehicleSpeedBadge(42.4), '42 km/h');
+    });
   });
 
   group('LocationStatusHelper', () {

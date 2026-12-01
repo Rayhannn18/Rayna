@@ -53,7 +53,6 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
   LatLng? _userAnimTo;
   LatLng? _currentLatLng;
   DateTime? _lastAcceptedFixTime;
-  double _myHeading = 0.0;
 
   LatLng? _partnerAnimFrom;
   LatLng? _partnerAnimTo;
@@ -475,17 +474,9 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     final smoothedSpeed = _speedSmoother.addSampleMetersPerSecond(
       position.speed,
     );
-    final effectiveHeading =
-        (smoothedSpeed != null &&
-            smoothedSpeed >= 3.0 &&
-            position.heading >= 0 &&
-            position.heading <= 360)
-        ? position.heading
-        : 0.0;
 
     _lastAcceptedFixTime = now;
     _mySmoothedSpeedKmh = smoothedSpeed;
-    _myHeading = effectiveHeading;
 
     // Update movement trail (keep last 25 significant points)
     if (_myTrail.isEmpty) {
@@ -758,25 +749,25 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     required bool isPartnerLive,
     required String partnerName,
     required double? distanceKm,
-    required String mySpeedLabel,
-    required String partnerSpeedLabel,
+    required String? mySpeedBadge,
+    required String? partnerSpeedBadge,
   }) {
     final markers = <Marker>{};
 
-    // 1. Current user marker (with heading when moving + speed badge)
+    // 1. Current user marker (always upright + vehicle-only speed badge)
     if (_currentLatLng != null) {
       markers.add(
         Marker(
           markerId: const MarkerId('current_user_marker'),
           position: _currentLatLng!,
           icon: _userMarkerIcon ?? BitmapDescriptor.defaultMarker,
-          anchor: const Offset(0.5, 0.78),
-          rotation: _myHeading,
-          flat: _myHeading > 0,
+          anchor: mySpeedBadge != null
+              ? const Offset(0.5, 0.78)
+              : const Offset(0.5, 1.0),
           infoWindow: InfoWindow(
             title: 'You',
             snippet: _isSharingLocation
-                ? 'Live • $mySpeedLabel'
+                ? (mySpeedBadge != null ? 'Live • $mySpeedBadge' : 'Live')
                 : 'Location Paused',
           ),
         ),
@@ -785,17 +776,23 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
 
     // 2. Partner marker (only visible when partner is actively sharing & fresh)
     if (partnerLatLng != null && isPartnerLive) {
+      final partnerSnippetParts = <String>[
+        if (distanceKm != null) '${distanceKm.toStringAsFixed(1)} km away',
+        ?partnerSpeedBadge,
+      ];
       markers.add(
         Marker(
           markerId: const MarkerId('partner_marker'),
           position: partnerLatLng,
           icon: _partnerMarkerIcon ?? BitmapDescriptor.defaultMarker,
-          anchor: const Offset(0.5, 0.78),
+          anchor: partnerSpeedBadge != null
+              ? const Offset(0.5, 0.78)
+              : const Offset(0.5, 1.0),
           infoWindow: InfoWindow(
             title: partnerName,
-            snippet: distanceKm != null
-                ? '${distanceKm.toStringAsFixed(1)} km • $partnerSpeedLabel'
-                : partnerSpeedLabel,
+            snippet: partnerSnippetParts.isNotEmpty
+                ? partnerSnippetParts.join(' • ')
+                : 'Live',
           ),
         ),
       );
@@ -875,15 +872,11 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
         userData['photoURL'] as String? ??
         ref.read(authServiceProvider).currentUser?.photoURL;
 
-    final mySpeedText = _isSharingLocation
-        ? SpeedSmoother.formatKmh(_mySmoothedSpeedKmh)
-        : '-- km/h';
+    final mySpeedBadge = _isSharingLocation
+        ? SpeedSmoother.formatVehicleSpeedBadge(_mySmoothedSpeedKmh)
+        : null;
 
-    _updateUserMarker(
-      userName,
-      userPhoto,
-      _isSharingLocation ? mySpeedText : null,
-    );
+    _updateUserMarker(userName, userPhoto, mySpeedBadge);
 
     // ── 2. Partner Live GPS Location, Speed & Trail ─────────────────────────
     final partnerLocationDoc = ref.watch(partnerLocationStreamProvider);
@@ -948,20 +941,16 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     );
 
     final isPartnerLive = partnerStatus == LiveLocationStatus.live;
-    final partnerSpeedText = isPartnerLive
-        ? SpeedSmoother.formatKmh(partnerSpeedKmh)
-        : '-- km/h';
+    final partnerSpeedBadge = isPartnerLive
+        ? SpeedSmoother.formatVehicleSpeedBadge(partnerSpeedKmh)
+        : null;
 
     if (rawPartnerLatLng != null && isPartnerLive) {
       _animatePartnerMarkerTo(rawPartnerLatLng);
     }
 
     if (paired) {
-      _updatePartnerMarker(
-        partnerName,
-        partnerPhoto,
-        isPartnerLive ? partnerSpeedText : null,
-      );
+      _updatePartnerMarker(partnerName, partnerPhoto, partnerSpeedBadge);
     }
 
     final displayPartnerLatLng = _animatedPartnerLatLng ?? rawPartnerLatLng;
@@ -1005,8 +994,8 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
       isPartnerLive: isPartnerLive,
       partnerName: partnerName,
       distanceKm: distanceKm,
-      mySpeedLabel: mySpeedText,
-      partnerSpeedLabel: partnerSpeedText,
+      mySpeedBadge: mySpeedBadge,
+      partnerSpeedBadge: partnerSpeedBadge,
     );
     final polylines = _buildPolylines(isPartnerLive: isPartnerLive);
 
@@ -1243,8 +1232,8 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
               isPartnerCharging: isPartnerCharging,
               myBatteryLevel: _myBatteryLevel,
               isMyCharging: _isMyCharging,
-              partnerSpeedText: partnerSpeedText,
-              mySpeedText: mySpeedText,
+              partnerSpeedText: partnerSpeedBadge,
+              mySpeedText: mySpeedBadge,
               lastLocationUpdate: _formatRelativeTime(partnerLocTimestamp),
               isSharingLocation: _isSharingLocation,
               onToggleLocationSharing: _toggleLocationSharing,

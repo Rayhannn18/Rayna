@@ -86,12 +86,29 @@ class SpeedSmoother {
     _smoothedKmh = null;
   }
 
+  /// Minimum speed (`km/h`) considered travelling by vehicle (hides badge when
+  /// stationary or walking slowly).
+  static const double vehicleSpeedThresholdKmh = 10.0;
+
   /// Formats a `km/h` value for display (`0 km/h`, `42 km/h`, or `-- km/h`).
   static String formatKmh(double? kmh) {
     if (kmh == null || kmh.isNaN || kmh.isInfinite || kmh < 0) {
       return '-- km/h';
     }
     if (kmh < 1.8) return '0 km/h';
+    return '${kmh.round()} km/h';
+  }
+
+  /// Returns a formatted `km/h` badge ONLY when travelling in a vehicle
+  /// (`>= 10 km/h`), otherwise returns `null` so the UI stays clean while
+  /// stationary or walking.
+  static String? formatVehicleSpeedBadge(double? kmh) {
+    if (kmh == null ||
+        kmh.isNaN ||
+        kmh.isInfinite ||
+        kmh < vehicleSpeedThresholdKmh) {
+      return null;
+    }
     return '${kmh.round()} km/h';
   }
 }
