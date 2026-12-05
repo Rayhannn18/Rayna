@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../../core/notifications/push_relay_service.dart';
 import '../../../core/validation/validators.dart';
 import 'mood_config.dart';
 
@@ -104,6 +105,18 @@ class MoodService {
     });
 
     await batch.commit();
+
+    PushRelayService.notify(
+      type: 'mood',
+      pairId: cleanPairId,
+      moodHistoryId: historyRef.id,
+      eventId: 'mood_${historyRef.id}',
+      title: 'Rayna · Mood Update',
+      body: trimmedNote.isNotEmpty
+          ? '$resolvedName is feeling $resolvedMood $emoji — "$trimmedNote"'
+          : '$resolvedName is feeling $resolvedMood $emoji',
+    );
+
     return historyRef.id;
   }
 

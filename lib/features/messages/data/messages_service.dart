@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../../core/notifications/push_relay_service.dart';
 import '../../../core/validation/validators.dart';
 import 'message_model.dart';
 
@@ -71,6 +72,14 @@ class MessagesService {
     });
 
     await batch.commit();
+
+    PushRelayService.notify(
+      type: 'message',
+      pairId: pairId,
+      eventId: 'msg_${newMsgRef.id}',
+      title: 'Rayna · $name',
+      body: trimmedText,
+    );
   }
 
   /// Deletes a specific message sent by the user.

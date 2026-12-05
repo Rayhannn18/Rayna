@@ -1,0 +1,9 @@
+{
+  "name": "rayna-push-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free Vercel serverless FCM push relay for Rayna couple app",
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
+  }
+}

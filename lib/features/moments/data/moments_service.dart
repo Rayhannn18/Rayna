@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/notifications/push_relay_service.dart';
 import '../../../core/validation/validators.dart';
 
 /// Supported Moment quick reaction options shared across cards, detail,
@@ -144,6 +145,7 @@ class MomentsService {
     }
 
     // 4. Save moment document in Firestore with resolved download URL
+    final cleanCaption = caption.trim();
     await ref.set({
       'senderUid': uid,
       'senderName': name,
@@ -151,11 +153,23 @@ class MomentsService {
         'senderPhotoUrl': senderPhotoUrl,
       'storagePath': path,
       'downloadUrl': resolvedDownloadUrl,
-      'caption': caption.trim(),
+      'caption': cleanCaption,
       'status': 'ready',
       'createdAt': FieldValue.serverTimestamp(),
       'uploadedAt': FieldValue.serverTimestamp(),
     });
+
+    PushRelayService.notify(
+      type: 'moment',
+      pairId: pairId,
+      momentId: ref.id,
+      eventId: 'moment_${ref.id}',
+      imageUrl: resolvedDownloadUrl,
+      title: 'Rayna · New Moment',
+      body: cleanCaption.isNotEmpty
+          ? '$name sent you a moment ❤️ "$cleanCaption"'
+          : '$name sent you a moment ❤️',
+    );
 
     return ref.id;
   }
@@ -233,6 +247,15 @@ class MomentsService {
       'pairId': pairId,
       'createdAt': FieldValue.serverTimestamp(),
     });
+
+    PushRelayService.notify(
+      type: 'moment_reaction',
+      pairId: pairId,
+      momentId: momentId,
+      eventId: 'react_${momentId}_${currentUid}_${option.actionId}',
+      title: 'Rayna · Moment Reaction',
+      body: '$name reacted ${option.emoji} to your moment',
+    );
   }
 
   // ── Comments & Threaded Replies (`pairs/{pairId}/moments/{momentId}/comments`) ──
@@ -274,15 +297,17 @@ class MomentsService {
       throw const MomentsException('Comment must be 500 characters or less.');
     }
 
+    final resolvedAuthorName = displayName.trim().isNotEmpty
+        ? displayName.trim()
+        : (username.trim().isNotEmpty ? username.trim() : 'Partner');
+
     final docRef = await _momentsCol(pairId)
         .doc(momentId)
         .collection('comments')
         .add({
           'userId': currentUid,
           'username': username.trim(),
-          'displayName': displayName.trim().isNotEmpty
-              ? displayName.trim()
-              : (username.trim().isNotEmpty ? username.trim() : 'Partner'),
+          'displayName': resolvedAuthorName,
           if (userPhotoUrl != null && userPhotoUrl.isNotEmpty)
             'userPhotoUrl': userPhotoUrl,
           'text': trimmed,
@@ -294,6 +319,19 @@ class MomentsService {
           'isDeleted': false,
           'createdAt': FieldValue.serverTimestamp(),
         });
+
+    final isReply = parentCommentId != null && parentCommentId.trim().isNotEmpty;
+    PushRelayService.notify(
+      type: isReply ? 'comment_reply' : 'moment_comment',
+      pairId: pairId,
+      momentId: momentId,
+      eventId: 'cmt_${docRef.id}',
+      title: isReply
+          ? 'Rayna · $resolvedAuthorName membalas komentarmu'
+          : 'Rayna · $resolvedAuthorName mengomentari momenmu',
+      body: trimmed,
+    );
+
     return docRef.id;
   }
 

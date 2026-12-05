@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../core/notifications/push_relay_service.dart';
+
 /// Lifecycle states for the 80 km/h GPS Speed Alert monitor.
 enum SpeedAlertState {
   normal,
@@ -239,6 +241,17 @@ class SpeedMonitorService {
           'status': 'active',
           'createdAt': FieldValue.serverTimestamp(),
         });
+    final rounded = sample.speedKmh.round();
+    PushRelayService.notify(
+      type: 'speed_alert',
+      pairId: pairId,
+      speedAlertId: docRef.id,
+      eventId: 'speed_${docRef.id}',
+      title: '⚠️ Rayna · Speed Alert',
+      body:
+          "Your partner's location speed is detected at $rounded km/h. Please remind them to slow down and stay safe.",
+    );
+
     return docRef.id;
   }
 }
