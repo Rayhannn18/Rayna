@@ -14,6 +14,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val WIDGET_CHANNEL = "com.rayhan.rayna/home_widgets"
         private const val UPDATER_CHANNEL = "com.rayhan.rayna/app_updater"
+        private const val BG_LOCATION_CHANNEL = "com.rayhan.rayna/bg_location"
         private const val EXTRA_WIDGET_ROUTE = "widget_route"
     }
 
@@ -225,6 +226,40 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("OPEN_URL_ERROR", e.message, null)
+                        }
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BG_LOCATION_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startBackgroundLocation" -> {
+                        try {
+                            val syncToken = call.argument<String>("syncToken") ?: ""
+                            val endpoint = call.argument<String>("endpoint")
+                                ?: RaynaBackgroundLocationReceiver.DEFAULT_ENDPOINT
+                            if (syncToken.isNotBlank()) {
+                                RaynaBackgroundLocationReceiver.saveConfigAndStart(
+                                    applicationContext,
+                                    syncToken,
+                                    endpoint
+                                )
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("BG_LOC_ERROR", e.message, null)
+                        }
+                    }
+
+                    "stopBackgroundLocation" -> {
+                        try {
+                            RaynaBackgroundLocationReceiver.stop(applicationContext)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("BG_LOC_ERROR", e.message, null)
                         }
                     }
 

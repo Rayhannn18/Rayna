@@ -13,6 +13,7 @@ import '../../../../core/widgets/home_widget_bridge.dart';
 import '../../../../shared/widgets/glass_bottom_nav_bar.dart';
 import '../../../auth/providers/auth_providers.dart';
 import '../../../map/providers/map_providers.dart';
+import '../../../map/services/background_location_bridge.dart';
 import '../../../map/services/location_service.dart';
 import '../../../moments/data/moments_service.dart';
 import '../../../moments/providers/moments_providers.dart';
@@ -158,6 +159,9 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold> {
       return;
     }
 
+    // Ensure native Android background location receiver is registered
+    BackgroundLocationBridge.startForPair(pairId);
+
     final position = await locationService.getCurrentPosition();
     if (position == null) return;
 
@@ -206,6 +210,7 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold> {
       _lastSyncedPairId = null;
       _locationHeartbeatTimer?.cancel();
       _locationHeartbeatTimer = null;
+      BackgroundLocationBridge.stop();
     }
 
     final isOnHomeTab = widget.navigationShell.currentIndex == 0;

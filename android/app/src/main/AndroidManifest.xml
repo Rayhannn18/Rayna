@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:label="Rayna"
         android:name="${applicationName}"
@@ -71,6 +72,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/rayna_mood_widget_info" />
+        </receiver>
+
+        <!-- Native Background Location Receiver (zero persistent notification) -->
+        <receiver
+            android:name=".RaynaBackgroundLocationReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.rayhan.rayna.ACTION_BG_LOCATION" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
 
         <!-- FileProvider for secure In-App APK updates -->

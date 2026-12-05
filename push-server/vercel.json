@@ -3,6 +3,9 @@
   "functions": {
     "api/notify.js": {
       "maxDuration": 10
+    },
+    "api/location.js": {
+      "maxDuration": 10
     }
   }
 }

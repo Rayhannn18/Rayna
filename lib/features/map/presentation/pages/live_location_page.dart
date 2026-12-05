@@ -16,6 +16,7 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../auth/providers/auth_providers.dart';
 import '../../../pairing/providers/pairing_providers.dart';
 import '../../providers/map_providers.dart';
+import '../../services/background_location_bridge.dart';
 import '../../services/location_service.dart';
 import '../../services/map_reaction_service.dart';
 import '../../services/speed_monitor_service.dart';
@@ -323,6 +324,17 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     final useForegroundNotification =
         _isSharingLocation &&
         _permissionState != LocationPermissionState.grantedAlways;
+    final activePairId =
+        ref
+                .read(currentUserDocumentProvider)
+                .valueOrNull
+                ?.data()?['activePairId']
+            as String?;
+    if (_isSharingLocation &&
+        activePairId != null &&
+        activePairId.isNotEmpty) {
+      BackgroundLocationBridge.startForPair(activePairId);
+    }
     _positionSubscription = locationService
         .getPositionStream(enableForegroundService: useForegroundNotification)
         .listen((position) {
@@ -341,10 +353,11 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     final uid = ref.read(authServiceProvider).currentUser?.uid;
 
     if (_isSharingLocation) {
-      // Stop sharing completely + stop foreground service stream
+      // Stop sharing completely + stop foreground service & native background receiver
       await _positionSubscription?.cancel();
       _positionSubscription = null;
       _speedSmoother.reset();
+      await BackgroundLocationBridge.stop();
       ref.read(isLocationSharingEnabledProvider.notifier).state = false;
       if (mounted) {
         setState(() {

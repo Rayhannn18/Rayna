@@ -11,6 +11,7 @@ import '../../../../core/update/app_update_dialog.dart';
 import '../../../../core/update/app_update_service.dart';
 import '../../../../features/auth/providers/auth_providers.dart';
 import '../../../../core/notifications/notification_providers.dart';
+import '../../../map/services/background_location_bridge.dart';
 import '../../../pairing/data/pairing_service.dart';
 import '../../../pairing/providers/pairing_providers.dart';
 import '../../../../shared/widgets/user_avatar.dart';
@@ -275,6 +276,7 @@ class ProfilePage extends ConsumerWidget {
                 );
 
                 if (shouldLogout == true && context.mounted) {
+                  await BackgroundLocationBridge.stop();
                   await ref
                       .read(notificationServiceProvider)
                       .unregisterDevice();
