@@ -302,8 +302,8 @@ class _CoupleMoodCard extends ConsumerWidget {
                     : _getEmoji(myMoodText ?? '');
 
                 final partnerMoodText = partnerMood?['mood'] as String?;
-                final partnerSavedEmoji =
-                    (partnerMood?['emoji'] as String?)?.trim();
+                final partnerSavedEmoji = (partnerMood?['emoji'] as String?)
+                    ?.trim();
                 final partnerResolvedEmoji =
                     (partnerSavedEmoji != null && partnerSavedEmoji.isNotEmpty)
                     ? partnerSavedEmoji

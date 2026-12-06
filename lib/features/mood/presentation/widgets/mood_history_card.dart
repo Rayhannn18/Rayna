@@ -54,10 +54,7 @@ class MoodHistoryCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: AppColors.dividerOf(context),
-                width: 1,
-              ),
+              border: Border.all(color: AppColors.dividerOf(context), width: 1),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(

@@ -317,9 +317,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
                 .valueOrNull
                 ?.data()?['activePairId']
             as String?;
-    if (_isSharingLocation &&
-        activePairId != null &&
-        activePairId.isNotEmpty) {
+    if (_isSharingLocation && activePairId != null && activePairId.isNotEmpty) {
       BackgroundLocationBridge.startForPair(activePairId);
     }
     _positionSubscription = locationService

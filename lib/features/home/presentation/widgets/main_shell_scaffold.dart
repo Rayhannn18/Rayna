@@ -63,7 +63,10 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold> {
     if (pairId.isEmpty || momentId.isEmpty || emoji.isEmpty) return;
 
     try {
-      final userData = ref.read(currentUserDocumentProvider).valueOrNull?.data();
+      final userData = ref
+          .read(currentUserDocumentProvider)
+          .valueOrNull
+          ?.data();
       final displayName =
           (userData?['displayName'] as String?) ??
           ref.read(authServiceProvider).currentUser?.displayName ??

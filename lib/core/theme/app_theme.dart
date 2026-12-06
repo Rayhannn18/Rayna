@@ -29,10 +29,7 @@ class AppTheme {
 
     final lightTextTheme = GoogleFonts.plusJakartaSansTextTheme(
       base.textTheme,
-    ).apply(
-      bodyColor: AppColors.charcoal,
-      displayColor: AppColors.charcoal,
-    );
+    ).apply(bodyColor: AppColors.charcoal, displayColor: AppColors.charcoal);
 
     return base.copyWith(
       textTheme: lightTextTheme,

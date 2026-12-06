@@ -350,9 +350,7 @@ class _ChatBubble extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
-                color: isMe
-                    ? AppColors.dustyRose
-                    : AppColors.cardOf(context),
+                color: isMe ? AppColors.dustyRose : AppColors.cardOf(context),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(20),
                   topRight: const Radius.circular(20),

@@ -738,30 +738,33 @@ class NotificationService {
                   ? MoodHistoryEntry.formatLocalTime(ts.toDate())
                   : 'Just now';
               final currentUser = auth.currentUser;
-              currentUser?.getIdToken().then((token) {
-                HomeWidgetBridge.updateMomentWidget(
-                  senderName: sender,
-                  caption: caption,
-                  timeLabel: timeLabel,
-                  imageUrl: latest['downloadUrl'] as String?,
-                  pairId: cleanPairId,
-                  momentId: doc.id,
-                  uid: uid,
-                  userName: currentUser.displayName ?? 'Partner',
-                  idToken: token,
-                );
-              }).catchError((_) {
-                HomeWidgetBridge.updateMomentWidget(
-                  senderName: sender,
-                  caption: caption,
-                  timeLabel: timeLabel,
-                  imageUrl: latest['downloadUrl'] as String?,
-                  pairId: cleanPairId,
-                  momentId: doc.id,
-                  uid: uid,
-                  userName: currentUser.displayName ?? 'Partner',
-                );
-              });
+              currentUser
+                  ?.getIdToken()
+                  .then((token) {
+                    HomeWidgetBridge.updateMomentWidget(
+                      senderName: sender,
+                      caption: caption,
+                      timeLabel: timeLabel,
+                      imageUrl: latest['downloadUrl'] as String?,
+                      pairId: cleanPairId,
+                      momentId: doc.id,
+                      uid: uid,
+                      userName: currentUser.displayName ?? 'Partner',
+                      idToken: token,
+                    );
+                  })
+                  .catchError((_) {
+                    HomeWidgetBridge.updateMomentWidget(
+                      senderName: sender,
+                      caption: caption,
+                      timeLabel: timeLabel,
+                      imageUrl: latest['downloadUrl'] as String?,
+                      pairId: cleanPairId,
+                      momentId: doc.id,
+                      uid: uid,
+                      userName: currentUser.displayName ?? 'Partner',
+                    );
+                  });
               break;
             }
           }

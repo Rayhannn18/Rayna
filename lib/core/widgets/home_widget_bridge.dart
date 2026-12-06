@@ -37,8 +37,9 @@ class HomeWidgetBridge {
 
     try {
       final initialRoute =
-          (await _channel.invokeMethod<String>('getInitialWidgetRoute'))
-              ?.trim() ??
+          (await _channel.invokeMethod<String>(
+            'getInitialWidgetRoute',
+          ))?.trim() ??
           '';
       if (initialRoute.isNotEmpty) {
         onRoute(initialRoute);

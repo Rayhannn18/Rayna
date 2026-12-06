@@ -320,7 +320,8 @@ class MomentsService {
           'createdAt': FieldValue.serverTimestamp(),
         });
 
-    final isReply = parentCommentId != null && parentCommentId.trim().isNotEmpty;
+    final isReply =
+        parentCommentId != null && parentCommentId.trim().isNotEmpty;
     PushRelayService.notify(
       type: isReply ? 'comment_reply' : 'moment_comment',
       pairId: pairId,

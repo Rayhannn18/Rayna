@@ -68,9 +68,7 @@ class _FilterPill extends StatelessWidget {
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.cardOf(context)
-                : Colors.transparent,
+            color: isSelected ? AppColors.cardOf(context) : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             boxShadow: isSelected
                 ? [
