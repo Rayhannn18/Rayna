@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,10 +14,6 @@ class HomePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userDoc = ref.watch(currentUserDocumentProvider);
-    final data = userDoc.valueOrNull?.data() ?? {};
-    final paired = (data['activePairId'] as String?)?.isNotEmpty == true;
-
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -27,12 +22,6 @@ class HomePage extends ConsumerWidget {
           style: AppTextStyles.h3.copyWith(color: AppColors.dustyRose),
         ),
         actions: [
-          if (paired)
-            IconButton(
-              onPressed: () => context.push(AppRoutes.chat),
-              icon: const Icon(CupertinoIcons.chat_bubble),
-              tooltip: 'Chat with Partner',
-            ),
           IconButton(
             onPressed: () => context.push(AppRoutes.profile),
             icon: const Icon(Icons.person_outline_rounded),
@@ -167,13 +156,6 @@ class HomePage extends ConsumerWidget {
                 title: 'Live Location & Battery',
                 subtitle: 'See where your partner is and their device battery',
                 onTap: () => context.go(AppRoutes.map),
-              ),
-              const SizedBox(height: 12),
-              _ActionCard(
-                icon: CupertinoIcons.chat_bubble,
-                title: 'Couple Chat',
-                subtitle: 'Send a private sweet message to your partner',
-                onTap: () => context.go(AppRoutes.chat),
               ),
               const SizedBox(height: 12),
             ],

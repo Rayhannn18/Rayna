@@ -166,22 +166,6 @@ class _NotificationSettingsPageState
                 const Divider(height: 1, indent: 56),
                 SwitchListTile(
                   secondary: const Icon(
-                    Icons.chat_bubble_outline_rounded,
-                    color: AppColors.dustyRose,
-                  ),
-                  title: const Text('Message Notifications'),
-                  subtitle: const Text(
-                    'Receive alerts for new incoming private chat messages',
-                  ),
-                  value: prefs.messages,
-                  activeThumbColor: AppColors.dustyRose,
-                  onChanged: prefs.allEnabled
-                      ? (val) => _updateSetting('messages', val)
-                      : null,
-                ),
-                const Divider(height: 1, indent: 56),
-                SwitchListTile(
-                  secondary: const Icon(
                     Icons.link_rounded,
                     color: AppColors.dustyRose,
                   ),

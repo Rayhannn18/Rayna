@@ -18,14 +18,12 @@ import '../../../pairing/providers/pairing_providers.dart';
 import '../../providers/map_providers.dart';
 import '../../services/background_location_bridge.dart';
 import '../../services/location_service.dart';
-import '../../services/map_reaction_service.dart';
 import '../../services/speed_monitor_service.dart';
 import '../../utils/marker_generator.dart';
 import '../widgets/location_permission_sheet.dart';
 import '../widgets/map_bottom_panel.dart';
 import '../widgets/map_controls.dart';
 import '../widgets/map_header.dart';
-import '../widgets/map_reaction_overlay.dart';
 
 /// Full-screen interactive map page for Rayna Live Location.
 class LiveLocationPage extends ConsumerStatefulWidget {
@@ -40,7 +38,6 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
   GoogleMapController? _mapController;
   StreamSubscription<Position>? _positionSubscription;
   StreamSubscription<BatteryState>? _batterySubscription;
-  StreamSubscription<List<MapReactionEvent>>? _reactionSubscription;
   Timer? _batteryPeriodicTimer;
 
   // Initial fallback target (Indonesia)
@@ -89,15 +86,6 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
   bool _isSharingLocation = true;
   final bool _isSharingBattery = true;
 
-  // Real-Time Map Reactions
-  final MapReactionService _mapReactionService = MapReactionService();
-  final DateTime _mapSessionStartedAt = DateTime.now();
-  final Set<String> _shownReactionIds = {};
-  final List<FloatingMapReaction> _floatingReactions = [];
-  final math.Random _rng = math.Random();
-  String? _subscribedReactionPairId;
-  bool _showReactionPicker = false;
-
   @override
   void initState() {
     super.initState();
@@ -126,7 +114,6 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     _partnerAnimController.dispose();
     _positionSubscription?.cancel();
     _batterySubscription?.cancel();
-    _reactionSubscription?.cancel();
     _batteryPeriodicTimer?.cancel();
     _mapController?.dispose();
     super.dispose();
@@ -577,87 +564,6 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     }
   }
 
-  /// Subscribes to live Map Reactions when paired (ignores expired/old events).
-  void _ensureReactionSubscription(String? pairId, String? currentUid) {
-    if (pairId == _subscribedReactionPairId) return;
-    _reactionSubscription?.cancel();
-    _subscribedReactionPairId = pairId;
-    if (pairId == null || pairId.isEmpty) return;
-
-    _reactionSubscription = _mapReactionService.reactionsStream(pairId).listen((
-      events,
-    ) {
-      final fresh = MapReactionEvent.filterFresh(
-        events: events,
-        now: DateTime.now(),
-        sessionStartedAt: _mapSessionStartedAt,
-        alreadyShownIds: _shownReactionIds,
-      );
-      if (fresh.isEmpty || !mounted) return;
-
-      for (final event in fresh) {
-        _shownReactionIds.add(event.id);
-        final isMe = event.senderId == currentUid;
-        _enqueueFloatingReaction(
-          keyId: event.id,
-          emoji: event.emoji,
-          senderLabel: isMe ? 'Kamu' : event.senderName,
-          isFromMe: isMe,
-        );
-      }
-    }, onError: (_) {});
-  }
-
-  void _enqueueFloatingReaction({
-    required String keyId,
-    required String emoji,
-    required String senderLabel,
-    required bool isFromMe,
-  }) {
-    final horizontalOffset = (_rng.nextDouble() * 140.0) - 70.0;
-    setState(() {
-      _floatingReactions.add(
-        FloatingMapReaction(
-          keyId: keyId,
-          emoji: emoji,
-          senderLabel: senderLabel,
-          isFromMe: isFromMe,
-          horizontalOffset: horizontalOffset,
-        ),
-      );
-      if (_floatingReactions.length > 10) {
-        _floatingReactions.removeAt(0);
-      }
-    });
-  }
-
-  Future<void> _sendMapReaction({
-    required String pairId,
-    required String partnerUid,
-    required String myName,
-    required String emoji,
-  }) async {
-    setState(() => _showReactionPicker = false);
-    final localId = 'local_${DateTime.now().microsecondsSinceEpoch}';
-    _shownReactionIds.add(localId);
-    _enqueueFloatingReaction(
-      keyId: localId,
-      emoji: emoji,
-      senderLabel: 'Kamu',
-      isFromMe: true,
-    );
-
-    final docId = await _mapReactionService.sendReaction(
-      pairId: pairId,
-      receiverId: partnerUid,
-      emoji: emoji,
-      senderName: myName,
-    );
-    if (docId != null) {
-      _shownReactionIds.add(docId);
-    }
-  }
-
   Future<void> _updateUserMarker(
     String name,
     String? photoUrl,
@@ -874,12 +780,8 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     final userData = userDoc.valueOrNull?.data() ?? <String, dynamic>{};
     final activePairId = userData['activePairId'] as String?;
     final paired = activePairId != null && activePairId.isNotEmpty;
-    final currentUid = ref.read(authServiceProvider).currentUser?.uid;
-
-    _ensureReactionSubscription(paired ? activePairId : null, currentUid);
 
     final partnerProfileDoc = ref.watch(partnerProfileProvider);
-    final partnerUid = partnerProfileDoc.valueOrNull?.id ?? '';
     final partnerProfileData =
         partnerProfileDoc.valueOrNull?.data() ?? <String, dynamic>{};
     final partnerName =
@@ -1053,30 +955,11 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
               mapToolbarEnabled: false,
               buildingsEnabled: true,
               trafficEnabled: false,
-              onTap: (_) {
-                if (_showReactionPicker) {
-                  setState(() => _showReactionPicker = false);
-                }
-              },
               padding: EdgeInsets.fromLTRB(16, 110, 16, panelBottom + 125),
             ),
           ),
 
-          // ── 2. Floating Real-Time Reaction Animation Overlay ─────────────
-          Positioned.fill(
-            child: MapReactionOverlay(
-              reactions: _floatingReactions,
-              onReactionCompleted: (id) {
-                if (mounted) {
-                  setState(() {
-                    _floatingReactions.removeWhere((r) => r.keyId == id);
-                  });
-                }
-              },
-            ),
-          ),
-
-          // ── 3. Floating Top Header (with Live Status & Sharing Toggle) ───
+          // ── 2. Floating Top Header (with Live Status & Sharing Toggle) ───
           Positioned(
             top: MediaQuery.of(context).padding.top + 10,
             left: 16,
@@ -1187,70 +1070,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
               ),
             ),
 
-          // ── 6. Driving-Safe Real-Time Reaction Picker & Trigger ──────────
-          if (paired) ...[
-            if (_showReactionPicker)
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: panelBottom + 174,
-                child: MapReactionPickerBar(
-                  onSelectEmoji: (emoji) => _sendMapReaction(
-                    pairId: activePairId,
-                    partnerUid: partnerUid,
-                    myName: userName,
-                    emoji: emoji,
-                  ),
-                  onClose: () => setState(() => _showReactionPicker = false),
-                ),
-              )
-            else
-              Positioned(
-                left: 16,
-                bottom: panelBottom + 172,
-                child: Material(
-                  color: AppColors.cardOf(context).withValues(alpha: 0.94),
-                  elevation: 4,
-                  shadowColor: Colors.black.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(24),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(24),
-                    onTap: () => setState(() => _showReactionPicker = true),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: AppColors.accentOf(
-                            context,
-                          ).withValues(alpha: 0.38),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('❤️', style: TextStyle(fontSize: 18)),
-                          const SizedBox(width: 6),
-                          Text(
-                            'React',
-                            style: AppTextStyles.labelLarge.copyWith(
-                              color: AppColors.textPrimaryOf(context),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-
-          // ── 7. Floating Bottom Info Panel (above bottom nav) ─────────────
+          // ── 5. Floating Bottom Info Panel (above bottom nav) ─────────────
           Positioned(
             left: 16,
             right: 16,

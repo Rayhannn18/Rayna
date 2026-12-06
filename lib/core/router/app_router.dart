@@ -9,7 +9,6 @@ import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/home/presentation/pages/home_page.dart';
 import '../../features/home/presentation/widgets/main_shell_scaffold.dart';
 import '../../features/map/presentation/pages/live_location_page.dart';
-import '../../features/messages/presentation/pages/chat_page.dart';
 import '../../features/moments/presentation/pages/moment_detail_page.dart';
 import '../../features/moments/presentation/pages/moments_page.dart';
 import '../../features/moments/presentation/pages/send_photo_page.dart';
@@ -193,12 +192,6 @@ final GoRouter appRouter = GoRouter(
         final momentId = state.pathParameters['momentId']!;
         return MomentDetailPage(momentId: momentId);
       },
-    ),
-    GoRoute(
-      parentNavigatorKey: rootNavigatorKey,
-      path: AppRoutes.chat,
-      name: 'chat',
-      builder: (BuildContext context, GoRouterState state) => const ChatPage(),
     ),
     GoRoute(
       parentNavigatorKey: rootNavigatorKey,
