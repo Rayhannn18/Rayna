@@ -154,7 +154,8 @@ module.exports = async function handler(req, res) {
     const tokens = [];
     const tokenDocRefs = new Map();
     for (const doc of devicesSnap.docs) {
-      const token = doc.data()?.token;
+      const data = doc.data() || {};
+      const token = data.fcmToken || data.token;
       if (typeof token === 'string' && token.trim().length > 0) {
         tokens.push(token.trim());
         tokenDocRefs.set(token.trim(), doc.ref);
