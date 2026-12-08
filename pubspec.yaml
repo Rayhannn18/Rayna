@@ -2,7 +2,7 @@ name: rayna_app
 description: "Rayna — A private app for couples in long distance relationships."
 publish_to: 'none'
 
-version: 1.0.9+10
+version: 1.0.10+11
 
 environment:
   sdk: ^3.11.0

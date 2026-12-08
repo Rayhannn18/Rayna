@@ -25,6 +25,29 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         captureWidgetRoute(intent)
         cleanupOldUpdateApks()
+        syncSilentBackgroundLocationIfAlwaysAllowed()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncSilentBackgroundLocationIfAlwaysAllowed()
+    }
+
+    /// Immediately dismisses the foreground location notification and switches
+    /// to silent background updates as soon as "Allow all the time" is granted.
+    private fun syncSilentBackgroundLocationIfAlwaysAllowed() {
+        try {
+            if (RaynaBackgroundLocationReceiver.hasBackgroundLocationPermission(applicationContext)) {
+                RaynaBackgroundLocationService.stop(applicationContext)
+                val prefs = getSharedPreferences(
+                    RaynaBackgroundLocationReceiver.PREFS_NAME,
+                    Context.MODE_PRIVATE
+                )
+                if (prefs.getBoolean(RaynaBackgroundLocationReceiver.KEY_ENABLED, false)) {
+                    RaynaBackgroundLocationReceiver.start(applicationContext)
+                }
+            }
+        } catch (_: Exception) {}
     }
 
     /// Removes leftover downloaded update APKs (~22 MB each) from cacheDir

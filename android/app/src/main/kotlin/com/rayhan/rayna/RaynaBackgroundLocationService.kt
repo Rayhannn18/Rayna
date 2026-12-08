@@ -179,6 +179,10 @@ class RaynaBackgroundLocationService : Service() {
                 stopForeground(true)
             }
         } catch (_: Exception) {}
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(NOTIFICATION_ID)
+        } catch (_: Exception) {}
         stopSelf()
     }
 
@@ -434,6 +438,10 @@ class RaynaBackgroundLocationService : Service() {
                     action = ACTION_STOP
                 }
                 context.stopService(intent)
+            } catch (_: Exception) {}
+            try {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.cancel(NOTIFICATION_ID)
             } catch (_: Exception) {}
         }
     }
