@@ -143,24 +143,38 @@ class MarkerGenerator {
       );
     }
 
-    // 6. Optional speed badge pill cleanly placed below the pin tip
+    // 6. Optional Jagat-style glowing speed badge pill below the pin tip
     if (hasSpeedBadge) {
+      final speedMatch = RegExp(r'\d+').firstMatch(normalizedSpeed);
+      final parsedKmh = speedMatch != null
+          ? int.tryParse(speedMatch.group(0)!) ?? 0
+          : 0;
+      final Color pillColor;
+      if (parsedKmh >= 80) {
+        pillColor = const Color(0xFFEF4444); // High speed red
+      } else if (parsedKmh >= 60) {
+        pillColor = const Color(0xFFF59E0B); // Fast amber
+      } else {
+        pillColor = const Color(0xFF22C55E); // Smooth Jagat green
+      }
+
       final speedPainter = TextPainter(
         text: TextSpan(
           text: normalizedSpeed,
           style: const TextStyle(
             color: Colors.white,
             fontSize: 10.5,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
             fontFamily: 'Plus Jakarta Sans',
+            letterSpacing: 0.15,
           ),
         ),
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: canvasWidth - 8);
 
-      final pillWidth = (speedPainter.width + 14.0).clamp(
-        48.0,
+      final pillWidth = (speedPainter.width + 16.0).clamp(
+        52.0,
         canvasWidth - 4,
       );
       final pillTop = size + tipHeight + speedBadgeGap;
@@ -171,19 +185,29 @@ class MarkerGenerator {
           pillWidth,
           speedBadgeHeight - 2,
         ),
-        const Radius.circular(10),
+        const Radius.circular(11),
       );
 
+      // Soft outer glow matching speed color
+      final glowPaint = Paint()
+        ..color = pillColor.withValues(alpha: 0.45)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0)
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true;
+      canvas.drawRRect(pillRect, glowPaint);
+
+      // Vibrant solid pill body
       final pillPaint = Paint()
-        ..color = const Color(0xFF252525).withValues(alpha: 0.90)
+        ..color = pillColor
         ..style = PaintingStyle.fill
         ..isAntiAlias = true;
       canvas.drawRRect(pillRect, pillPaint);
 
+      // Crisp white rim for contrast on any map theme
       final pillBorderPaint = Paint()
-        ..color = borderColor.withValues(alpha: 0.9)
+        ..color = Colors.white.withValues(alpha: 0.92)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
+        ..strokeWidth = 1.3
         ..isAntiAlias = true;
       canvas.drawRRect(pillRect, pillBorderPaint);
 

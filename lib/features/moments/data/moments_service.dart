@@ -1,9 +1,10 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/notifications/push_relay_service.dart';
@@ -86,14 +87,36 @@ class MomentsService {
     }
   }
 
-  /// Picks an image from camera or gallery with optimal compression for fast transfers.
+  static const MethodChannel _mediaChannel = MethodChannel(
+    'com.rayhan.rayna/home_widgets',
+  );
+
+  /// Picks an HD image from camera or gallery (up to 1920px, 90% JPEG quality).
   Future<XFile?> pickImage({ImageSource source = ImageSource.gallery}) async {
     return _picker.pickImage(
       source: source,
-      imageQuality: 72,
-      maxWidth: 1080,
-      maxHeight: 1080,
+      imageQuality: 90,
+      maxWidth: 1920,
+      maxHeight: 1920,
     );
+  }
+
+  /// Gently fits JPEG bytes under ~700 KB ONLY when falling back to Firestore
+  /// base64 storage (1 MB document limit), preserving maximum HD sharpness.
+  Future<Uint8List> _fitBytesForFirestoreFallback(Uint8List bytes) async {
+    const maxRawBytes = 700 * 1024;
+    if (bytes.lengthInBytes <= maxRawBytes) return bytes;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return bytes;
+    try {
+      final compressed = await _mediaChannel.invokeMethod<Uint8List>(
+        'compressJpeg',
+        {'bytes': bytes, 'maxBytes': maxRawBytes},
+      );
+      if (compressed != null && compressed.isNotEmpty) {
+        return compressed;
+      }
+    } catch (_) {}
+    return bytes;
   }
 
   /// Uploads photo bytes. Tries Firebase Storage first, and seamlessly falls back
@@ -138,8 +161,9 @@ class MomentsService {
             .putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
         resolvedDownloadUrl = await snapshot2.ref.getDownloadURL();
       } catch (_) {
-        // 3. Resilient Fallback: Encode photo as data URI directly in Firestore
-        final base64String = base64Encode(bytes);
+        // 3. Resilient Fallback: Fit under Firestore 1 MB limit at highest HD quality
+        final fittedBytes = await _fitBytesForFirestoreFallback(bytes);
+        final base64String = base64Encode(fittedBytes);
         resolvedDownloadUrl = 'data:image/jpeg;base64,$base64String';
       }
     }

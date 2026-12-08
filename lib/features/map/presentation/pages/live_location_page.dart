@@ -44,18 +44,25 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
   static const LatLng _initialPosition = LatLng(-6.2088, 106.8456);
   static const double _defaultZoom = 15.0;
 
-  // Smooth avatar marker animations
+  // Smooth 60 FPS avatar marker & driving halo animations
   late final AnimationController _userAnimController;
   late final AnimationController _partnerAnimController;
+  late final AnimationController _pulseController;
   LatLng? _userAnimFrom;
   LatLng? _userAnimTo;
   LatLng? _currentLatLng;
   DateTime? _lastAcceptedFixTime;
+  DateTime? _lastUserAnimTriggerTime;
+  DateTime? _lastAutoFollowCameraTime;
+  bool _isUserDriving = false;
+  bool _isCameraAutoFollow = true;
 
   LatLng? _partnerAnimFrom;
   LatLng? _partnerAnimTo;
   LatLng? _animatedPartnerLatLng;
   LatLng? _lastSyncedPartnerTarget;
+  DateTime? _lastPartnerAnimTriggerTime;
+  bool _isPartnerDriving = false;
 
   // Marker icon caches (including speed badge label)
   BitmapDescriptor? _userMarkerIcon;
@@ -93,13 +100,23 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
 
     _userAnimController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 650),
+      duration: const Duration(milliseconds: 1100),
     )..addListener(_onUserAnimTick);
 
     _partnerAnimController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 750),
+      duration: const Duration(milliseconds: 1800),
     )..addListener(_onPartnerAnimTick);
+
+    _pulseController =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 1800),
+        )..addListener(() {
+          if (mounted && (_isUserDriving || _isPartnerDriving)) {
+            setState(() {});
+          }
+        });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initLocationTracking(promptAlwaysIfNeeded: true);
@@ -112,6 +129,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     WidgetsBinding.instance.removeObserver(this);
     _userAnimController.dispose();
     _partnerAnimController.dispose();
+    _pulseController.dispose();
     _positionSubscription?.cancel();
     _batterySubscription?.cancel();
     _batteryPeriodicTimer?.cancel();
@@ -127,25 +145,50 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     }
   }
 
+  void _syncPulseAnimation() {
+    final shouldPulse = _isUserDriving || _isPartnerDriving;
+    if (shouldPulse && !_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
+    } else if (!shouldPulse && _pulseController.isAnimating) {
+      _pulseController.stop();
+    }
+  }
+
   void _onUserAnimTick() {
     if (_userAnimFrom == null || _userAnimTo == null) return;
-    final t = Curves.easeOutCubic.transform(_userAnimController.value);
+    // Continuous linear glide while driving prevents stop-start jerkiness
+    final t = _isUserDriving
+        ? _userAnimController.value
+        : Curves.easeOutCubic.transform(_userAnimController.value);
     final lat =
         _userAnimFrom!.latitude +
         (_userAnimTo!.latitude - _userAnimFrom!.latitude) * t;
     final lng =
         _userAnimFrom!.longitude +
         (_userAnimTo!.longitude - _userAnimFrom!.longitude) * t;
+    final nextPos = LatLng(lat, lng);
     if (mounted) {
       setState(() {
-        _currentLatLng = LatLng(lat, lng);
+        _currentLatLng = nextPos;
       });
+    }
+
+    // Smoothly track user with camera while driving (unless user manually panned)
+    if (_isCameraAutoFollow && _isUserDriving && _mapController != null) {
+      final now = DateTime.now();
+      if (_lastAutoFollowCameraTime == null ||
+          now.difference(_lastAutoFollowCameraTime!).inMilliseconds >= 32) {
+        _lastAutoFollowCameraTime = now;
+        _mapController!.moveCamera(CameraUpdate.newLatLng(nextPos));
+      }
     }
   }
 
   void _onPartnerAnimTick() {
     if (_partnerAnimFrom == null || _partnerAnimTo == null) return;
-    final t = Curves.easeOutCubic.transform(_partnerAnimController.value);
+    final t = _isPartnerDriving
+        ? _partnerAnimController.value
+        : Curves.easeOutCubic.transform(_partnerAnimController.value);
     final lat =
         _partnerAnimFrom!.latitude +
         (_partnerAnimTo!.latitude - _partnerAnimFrom!.latitude) * t;
@@ -159,29 +202,55 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     }
   }
 
-  void _animateUserMarkerTo(LatLng target) {
+  void _animateUserMarkerTo(LatLng target, {required bool isDriving}) {
+    final now = DateTime.now();
+    _isUserDriving = isDriving;
+    _syncPulseAnimation();
+
     if (_currentLatLng == null) {
+      _lastUserAnimTriggerTime = now;
       setState(() => _currentLatLng = target);
       return;
     }
+
+    // Adapt glide duration to actual GPS fix interval so movement stays continuous
+    final elapsedMs = _lastUserAnimTriggerTime == null
+        ? 1100
+        : now.difference(_lastUserAnimTriggerTime!).inMilliseconds;
+    _lastUserAnimTriggerTime = now;
+
+    final durationMs = isDriving ? (elapsedMs + 120).clamp(950, 2200) : 700;
+    _userAnimController.duration = Duration(milliseconds: durationMs);
     _userAnimFrom = _currentLatLng;
     _userAnimTo = target;
     _userAnimController.forward(from: 0.0);
   }
 
-  void _animatePartnerMarkerTo(LatLng target) {
+  void _animatePartnerMarkerTo(LatLng target, {required bool isDriving}) {
+    _isPartnerDriving = isDriving;
+    _syncPulseAnimation();
+
     if (_lastSyncedPartnerTarget != null &&
         (_lastSyncedPartnerTarget!.latitude - target.latitude).abs() < 1e-6 &&
         (_lastSyncedPartnerTarget!.longitude - target.longitude).abs() < 1e-6) {
       return;
     }
+    final now = DateTime.now();
     _lastSyncedPartnerTarget = target;
 
     if (_animatedPartnerLatLng == null) {
+      _lastPartnerAnimTriggerTime = now;
       _animatedPartnerLatLng = target;
       return;
     }
 
+    final elapsedMs = _lastPartnerAnimTriggerTime == null
+        ? 1900
+        : now.difference(_lastPartnerAnimTriggerTime!).inMilliseconds;
+    _lastPartnerAnimTriggerTime = now;
+
+    final durationMs = isDriving ? (elapsedMs + 180).clamp(1100, 2600) : 800;
+    _partnerAnimController.duration = Duration(milliseconds: durationMs);
     _partnerAnimFrom = _animatedPartnerLatLng;
     _partnerAnimTo = target;
     _partnerAnimController.forward(from: 0.0);
@@ -307,10 +376,6 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     }
 
     await _positionSubscription?.cancel();
-    // Hide the persistent foreground notification once "Allow all the time" is granted.
-    final useForegroundNotification =
-        _isSharingLocation &&
-        _permissionState != LocationPermissionState.grantedAlways;
     final activePairId =
         ref
                 .read(currentUserDocumentProvider)
@@ -320,8 +385,10 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     if (_isSharingLocation && activePairId != null && activePairId.isNotEmpty) {
       BackgroundLocationBridge.startForPair(activePairId);
     }
+    // Native RaynaBackgroundLocationService owns the single quiet foreground
+    // notification, so keep Geolocator's extra foreground notification disabled.
     _positionSubscription = locationService
-        .getPositionStream(enableForegroundService: useForegroundNotification)
+        .getPositionStream(enableForegroundService: false)
         .listen((position) {
           if (mounted && _isSharingLocation) {
             _handleNewPosition(position, animateCamera: !_hasCenteredOnUser);
@@ -348,7 +415,9 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
         setState(() {
           _isSharingLocation = false;
           _mySmoothedSpeedKmh = null;
+          _isUserDriving = false;
         });
+        _syncPulseAnimation();
       }
       if (activePairId != null && activePairId.isNotEmpty && uid != null) {
         await locationService.setSharingStatus(
@@ -482,7 +551,9 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     _lastAcceptedFixTime = now;
     _mySmoothedSpeedKmh = smoothedSpeed;
 
-    // Update movement trail (keep last 25 significant points)
+    // Update movement trail (keep last 35 points; denser while driving for smooth road curves)
+    final isDrivingNow = (smoothedSpeed ?? 0.0) >= 10.0;
+    final minTrailStepMeters = isDrivingNow ? 6.0 : 10.0;
     if (_myTrail.isEmpty) {
       _myTrail.add(latLng);
     } else {
@@ -492,15 +563,15 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
         latLng.latitude,
         latLng.longitude,
       );
-      if (dist >= 10.0) {
+      if (dist >= minTrailStepMeters) {
         _myTrail.add(latLng);
-        if (_myTrail.length > 25) {
+        if (_myTrail.length > 35) {
           _myTrail.removeAt(0);
         }
       }
     }
 
-    _animateUserMarkerTo(latLng);
+    _animateUserMarkerTo(latLng, isDriving: isDrivingNow);
     ref.read(currentUserPositionProvider.notifier).state = position;
 
     // Sync to Firestore if sharing is enabled
@@ -730,42 +801,134 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
     return markers;
   }
 
-  Set<Polyline> _buildPolylines({required bool isPartnerLive}) {
+  Set<Polyline> _buildPolylines({
+    required bool isPartnerLive,
+    LatLng? animatedPartnerLatLng,
+  }) {
     if (!_isTrailVisible) return {};
 
     final polylines = <Polyline>{};
 
-    if (_myTrail.length >= 2) {
-      polylines.add(
-        Polyline(
-          polylineId: const PolylineId('my_movement_trail'),
-          points: List.from(_myTrail),
-          color: AppColors.dustyRose.withValues(alpha: 0.70),
-          width: 4,
-          jointType: JointType.round,
-          startCap: Cap.roundCap,
-          endCap: Cap.roundCap,
-          geodesic: true,
-        ),
-      );
+    // Dual-layer glowing trail for user (outer soft glow + bright inner core)
+    if (_myTrail.isNotEmpty) {
+      final myPoints = List<LatLng>.from(_myTrail);
+      if (_currentLatLng != null &&
+          (myPoints.last.latitude != _currentLatLng!.latitude ||
+              myPoints.last.longitude != _currentLatLng!.longitude)) {
+        myPoints.add(_currentLatLng!);
+      }
+      if (myPoints.length >= 2) {
+        polylines.add(
+          Polyline(
+            polylineId: const PolylineId('my_movement_trail_glow'),
+            points: myPoints,
+            color: AppColors.dustyRose.withValues(alpha: 0.28),
+            width: 12,
+            zIndex: 1,
+            jointType: JointType.round,
+            startCap: Cap.roundCap,
+            endCap: Cap.roundCap,
+            geodesic: true,
+          ),
+        );
+        polylines.add(
+          Polyline(
+            polylineId: const PolylineId('my_movement_trail'),
+            points: myPoints,
+            color: AppColors.dustyRose.withValues(alpha: 0.92),
+            width: 5,
+            zIndex: 2,
+            jointType: JointType.round,
+            startCap: Cap.roundCap,
+            endCap: Cap.roundCap,
+            geodesic: true,
+          ),
+        );
+      }
     }
 
-    if (_partnerTrail.length >= 2 && isPartnerLive) {
-      polylines.add(
-        Polyline(
-          polylineId: const PolylineId('partner_movement_trail'),
-          points: List.from(_partnerTrail),
-          color: AppColors.success.withValues(alpha: 0.70),
-          width: 4,
-          jointType: JointType.round,
-          startCap: Cap.roundCap,
-          endCap: Cap.roundCap,
-          geodesic: true,
-        ),
-      );
+    // Dual-layer glowing trail for partner
+    if (_partnerTrail.isNotEmpty && isPartnerLive) {
+      final partnerPoints = List<LatLng>.from(_partnerTrail);
+      if (animatedPartnerLatLng != null &&
+          (partnerPoints.last.latitude != animatedPartnerLatLng.latitude ||
+              partnerPoints.last.longitude !=
+                  animatedPartnerLatLng.longitude)) {
+        partnerPoints.add(animatedPartnerLatLng);
+      }
+      if (partnerPoints.length >= 2) {
+        polylines.add(
+          Polyline(
+            polylineId: const PolylineId('partner_movement_trail_glow'),
+            points: partnerPoints,
+            color: AppColors.success.withValues(alpha: 0.26),
+            width: 12,
+            zIndex: 1,
+            jointType: JointType.round,
+            startCap: Cap.roundCap,
+            endCap: Cap.roundCap,
+            geodesic: true,
+          ),
+        );
+        polylines.add(
+          Polyline(
+            polylineId: const PolylineId('partner_movement_trail'),
+            points: partnerPoints,
+            color: AppColors.success.withValues(alpha: 0.90),
+            width: 5,
+            zIndex: 2,
+            jointType: JointType.round,
+            startCap: Cap.roundCap,
+            endCap: Cap.roundCap,
+            geodesic: true,
+          ),
+        );
+      }
     }
 
     return polylines;
+  }
+
+  /// Soft Jagat-style pulsing radar halos around moving vehicle avatars.
+  Set<Circle> _buildDrivingHalos({
+    required LatLng? partnerLatLng,
+    required bool showPartnerMarker,
+  }) {
+    final circles = <Circle>{};
+    final pulse = Curves.easeInOut.transform(_pulseController.value);
+    final haloRadius = 38.0 + (pulse * 26.0);
+    final fillAlpha = 0.16 - (pulse * 0.08);
+    final strokeAlpha = 0.40 - (pulse * 0.18);
+
+    if (_isUserDriving && _isSharingLocation && _currentLatLng != null) {
+      circles.add(
+        Circle(
+          circleId: const CircleId('my_driving_halo'),
+          center: _currentLatLng!,
+          radius: haloRadius,
+          fillColor: AppColors.dustyRose.withValues(alpha: fillAlpha),
+          strokeColor: AppColors.dustyRose.withValues(alpha: strokeAlpha),
+          strokeWidth: 2,
+          zIndex: 1,
+        ),
+      );
+    }
+
+    if (_isPartnerDriving && showPartnerMarker && partnerLatLng != null) {
+      circles.add(
+        Circle(
+          circleId: const CircleId('partner_driving_halo'),
+          center: partnerLatLng,
+          radius: haloRadius,
+          fillColor: AppColors.success.withValues(alpha: fillAlpha),
+          strokeColor: AppColors.success.withValues(alpha: strokeAlpha),
+          strokeWidth: 2,
+          zIndex: 1,
+        ),
+      );
+    }
+
+    return circles;
   }
 
   @override
@@ -871,8 +1034,13 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
         ? SpeedSmoother.formatVehicleSpeedBadge(partnerSpeedKmh)
         : null;
 
+    final partnerIsDrivingNow =
+        isPartnerLive && (partnerSpeedKmh ?? 0.0) >= 10.0;
     if (rawPartnerLatLng != null && showPartnerMarker) {
-      _animatePartnerMarkerTo(rawPartnerLatLng);
+      _animatePartnerMarkerTo(rawPartnerLatLng, isDriving: partnerIsDrivingNow);
+    } else if (_isPartnerDriving) {
+      _isPartnerDriving = false;
+      _syncPulseAnimation();
     }
 
     if (paired) {
@@ -926,7 +1094,14 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
       mySpeedBadge: mySpeedBadge,
       partnerSpeedBadge: partnerSpeedBadge,
     );
-    final polylines = _buildPolylines(isPartnerLive: showPartnerMarker);
+    final polylines = _buildPolylines(
+      isPartnerLive: showPartnerMarker,
+      animatedPartnerLatLng: displayPartnerLatLng,
+    );
+    final circles = _buildDrivingHalos(
+      partnerLatLng: displayPartnerLatLng,
+      showPartnerMarker: showPartnerMarker,
+    );
 
     final needsPermissionBanner =
         _permissionState != LocationPermissionState.grantedAlways;
@@ -937,23 +1112,30 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
         children: [
           // ── 1. Full-screen Google Map ────────────────────────────────────
           Positioned.fill(
-            child: GoogleMap(
-              onMapCreated: _onMapCreated,
-              initialCameraPosition: CameraPosition(
-                target: _currentLatLng ?? _initialPosition,
-                zoom: _defaultZoom,
+            child: Listener(
+              onPointerDown: (_) {
+                // Pause auto-follow when user manually pans or zooms the map
+                _isCameraAutoFollow = false;
+              },
+              child: GoogleMap(
+                onMapCreated: _onMapCreated,
+                initialCameraPosition: CameraPosition(
+                  target: _currentLatLng ?? _initialPosition,
+                  zoom: _defaultZoom,
+                ),
+                markers: markers,
+                polylines: polylines,
+                circles: circles,
+                mapType: mapType,
+                myLocationEnabled: false,
+                myLocationButtonEnabled: false,
+                zoomControlsEnabled: false,
+                compassEnabled: false,
+                mapToolbarEnabled: false,
+                buildingsEnabled: true,
+                trafficEnabled: false,
+                padding: EdgeInsets.fromLTRB(16, 110, 16, panelBottom + 125),
               ),
-              markers: markers,
-              polylines: polylines,
-              mapType: mapType,
-              myLocationEnabled: false,
-              myLocationButtonEnabled: false,
-              zoomControlsEnabled: false,
-              compassEnabled: false,
-              mapToolbarEnabled: false,
-              buildingsEnabled: true,
-              trafficEnabled: false,
-              padding: EdgeInsets.fromLTRB(16, 110, 16, panelBottom + 125),
             ),
           ),
 
@@ -984,6 +1166,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
               onToggleTrail: () =>
                   setState(() => _isTrailVisible = !_isTrailVisible),
               onCenterUser: () {
+                _isCameraAutoFollow = true;
                 if (_currentLatLng != null) {
                   _centerOnLocation(_currentLatLng!);
                 } else {
@@ -991,6 +1174,7 @@ class _LiveLocationPageState extends ConsumerState<LiveLocationPage>
                 }
               },
               onFitBoth: () {
+                _isCameraAutoFollow = false;
                 if (_currentLatLng != null && displayPartnerLatLng != null) {
                   _fitBothPartners(_currentLatLng!, displayPartnerLatLng);
                 } else if (_currentLatLng != null) {

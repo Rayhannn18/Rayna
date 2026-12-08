@@ -268,7 +268,7 @@ class LocationService {
     }
   }
 
-  /// Real-time position stream.
+  /// Real-time position stream tuned for silky-smooth 1-second driving glides.
   ///
   /// When [enableForegroundService] is true on Android, attaches a transparent
   /// foreground notification so live location and Speed Alert stay active while
@@ -277,9 +277,9 @@ class LocationService {
     if (enableForegroundService) {
       return Geolocator.getPositionStream(
         locationSettings: AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 4,
-          intervalDuration: const Duration(seconds: 4),
+          accuracy: LocationAccuracy.bestForNavigation,
+          distanceFilter: 1,
+          intervalDuration: const Duration(seconds: 1),
           foregroundNotificationConfig: const ForegroundNotificationConfig(
             notificationTitle: 'Rayna Live Location',
             notificationText: 'Berbagi lokasi langsung dengan pasanganmu',
@@ -291,9 +291,10 @@ class LocationService {
     }
 
     return Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 4,
+      locationSettings: AndroidSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        distanceFilter: 1,
+        intervalDuration: const Duration(seconds: 1),
       ),
     );
   }
@@ -311,9 +312,15 @@ class LocationService {
   }) async {
     if (pairId.isEmpty || uid.isEmpty) return;
 
+    final isDriving =
+        (smoothedSpeedKmh != null &&
+            smoothedSpeedKmh >= SpeedSmoother.vehicleSpeedThresholdKmh) ||
+        (position.speed >= 0 &&
+            position.speed * 3.6 >= SpeedSmoother.vehicleSpeedThresholdKmh);
+
     final now = DateTime.now();
     if (!force && _lastFirestoreSync != null && _lastSyncedPosition != null) {
-      final elapsed = now.difference(_lastFirestoreSync!);
+      final elapsedMs = now.difference(_lastFirestoreSync!).inMilliseconds;
       final distanceMoved = Geolocator.distanceBetween(
         _lastSyncedPosition!.latitude,
         _lastSyncedPosition!.longitude,
@@ -321,8 +328,11 @@ class LocationService {
         position.longitude,
       );
 
-      // Throttling: only update if 4s passed OR moved more than 12 meters
-      if (elapsed.inSeconds < 4 && distanceMoved < 12) {
+      // Faster 2s sync while driving so partner sees smooth Jagat-style glide;
+      // 4s / 12m throttle when stationary or walking to save battery & writes.
+      final minIntervalMs = isDriving ? 1800 : 4000;
+      final minDistanceM = isDriving ? 8.0 : 12.0;
+      if (elapsedMs < minIntervalMs && distanceMoved < minDistanceM) {
         return;
       }
     }

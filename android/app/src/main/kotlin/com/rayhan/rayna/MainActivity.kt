@@ -24,6 +24,22 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         captureWidgetRoute(intent)
+        cleanupOldUpdateApks()
+    }
+
+    /// Removes leftover downloaded update APKs (~22 MB each) from cacheDir
+    /// on startup so in-app updates never accumulate on device storage.
+    private fun cleanupOldUpdateApks() {
+        try {
+            val updatesDir = File(cacheDir, "updates")
+            if (updatesDir.exists() && updatesDir.isDirectory) {
+                updatesDir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.name.endsWith(".apk", ignoreCase = true)) {
+                        file.delete()
+                    }
+                }
+            }
+        } catch (_: Exception) {}
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -71,6 +87,65 @@ class MainActivity : FlutterActivity() {
                                 .apply()
                         }
                         result.success(pending)
+                    }
+
+                    "compressJpeg" -> {
+                        try {
+                            val rawBytes = call.argument<ByteArray>("bytes")
+                            val maxBytes = call.argument<Int>("maxBytes") ?: (700 * 1024)
+                            if (rawBytes == null || rawBytes.isEmpty()) {
+                                result.success(rawBytes)
+                                return@setMethodCallHandler
+                            }
+                            if (rawBytes.size <= maxBytes) {
+                                result.success(rawBytes)
+                                return@setMethodCallHandler
+                            }
+                            val bitmap = android.graphics.BitmapFactory.decodeByteArray(
+                                rawBytes,
+                                0,
+                                rawBytes.size
+                            )
+                            if (bitmap == null) {
+                                result.success(rawBytes)
+                                return@setMethodCallHandler
+                            }
+                            var working = bitmap
+                            var best = rawBytes
+                            val out = java.io.ByteArrayOutputStream()
+                            val qualities = intArrayOf(88, 82, 76, 70, 62)
+                            for (q in qualities) {
+                                out.reset()
+                                working.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out)
+                                val candidate = out.toByteArray()
+                                best = candidate
+                                if (candidate.size <= maxBytes) break
+                            }
+                            if (best.size > maxBytes && (working.width > 1440 || working.height > 1440)) {
+                                val scale = 1440f / maxOf(working.width, working.height).toFloat()
+                                val scaled = android.graphics.Bitmap.createScaledBitmap(
+                                    working,
+                                    (working.width * scale).toInt().coerceAtLeast(1),
+                                    (working.height * scale).toInt().coerceAtLeast(1),
+                                    true
+                                )
+                                if (scaled != working) {
+                                    working.recycle()
+                                    working = scaled
+                                }
+                                for (q in intArrayOf(84, 78, 70)) {
+                                    out.reset()
+                                    working.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out)
+                                    val candidate = out.toByteArray()
+                                    best = candidate
+                                    if (candidate.size <= maxBytes) break
+                                }
+                            }
+                            working.recycle()
+                            result.success(best)
+                        } catch (e: Exception) {
+                            result.error("COMPRESS_ERROR", e.message, null)
+                        }
                     }
 
                     "updateMomentWidget" -> {

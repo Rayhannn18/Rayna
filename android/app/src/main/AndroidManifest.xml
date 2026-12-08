@@ -74,12 +74,19 @@
                 android:resource="@xml/rayna_mood_widget_info" />
         </receiver>
 
-        <!-- Native Background Location Receiver (zero persistent notification) -->
+        <!-- Native Background Location Service (keeps live location real-time even when app is closed) -->
+        <service
+            android:name=".RaynaBackgroundLocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- Native Background Location Receiver (boot/update/swipe-restart & passive fallback) -->
         <receiver
             android:name=".RaynaBackgroundLocationReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.rayhan.rayna.ACTION_BG_LOCATION" />
+                <action android:name="com.rayhan.rayna.ACTION_RESTART_SERVICE" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>

@@ -28,8 +28,9 @@ class RaynaBackgroundLocationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                // Re-register passive/background updates after reboot or app update
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            ACTION_RESTART_SERVICE -> {
+                // Restart Foreground Location Service & passive fallback after reboot/swipe/update
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 if (prefs.getBoolean(KEY_ENABLED, false)) {
                     start(context)
@@ -113,6 +114,7 @@ class RaynaBackgroundLocationReceiver : BroadcastReceiver() {
         const val KEY_LAST_SENT_MS = "last_sent_ms"
         const val DEFAULT_ENDPOINT = "https://rayna-push-server.vercel.app/api/location"
         const val ACTION_BG_LOCATION = "com.rayhan.rayna.ACTION_BG_LOCATION"
+        const val ACTION_RESTART_SERVICE = "com.rayhan.rayna.ACTION_RESTART_SERVICE"
 
         private fun buildPendingIntent(context: Context): PendingIntent {
             val intent = Intent(context, RaynaBackgroundLocationReceiver::class.java).apply {
@@ -151,49 +153,17 @@ class RaynaBackgroundLocationReceiver : BroadcastReceiver() {
         @SuppressLint("MissingPermission")
         fun start(context: Context) {
             if (!hasLocationPermission(context)) return
+
+            // 1. Start persistent Foreground Location Service for true real-time updates
+            //    even when Rayna is closed/swiped away from Recent Apps.
+            RaynaBackgroundLocationService.start(context)
+
+            // 2. Keep lightweight passive listener as backup (zero extra battery)
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
             val pi = buildPendingIntent(context)
-
-            // Cancel previous registration before re-registering cleanly
             try {
                 lm.removeUpdates(pi)
             } catch (_: Exception) {}
-
-            // Register on FUSED_PROVIDER (Android 12+) or GPS + NETWORK + PASSIVE
-            val registeredFused = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                try {
-                    if (lm.allProviders.contains(LocationManager.FUSED_PROVIDER)) {
-                        lm.requestLocationUpdates(
-                            LocationManager.FUSED_PROVIDER,
-                            45_000L,
-                            10f,
-                            pi
-                        )
-                        true
-                    } else {
-                        false
-                    }
-                } catch (_: Exception) {
-                    false
-                }
-            } else {
-                false
-            }
-
-            if (!registeredFused) {
-                try {
-                    if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 45_000L, 10f, pi)
-                    }
-                } catch (_: Exception) {}
-                try {
-                    if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                        lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 45_000L, 15f, pi)
-                    }
-                } catch (_: Exception) {}
-            }
-
-            // Also attach passive listener (zero extra battery; piggybacks on other apps' GPS fixes)
             try {
                 lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 30_000L, 10f, pi)
             } catch (_: Exception) {}
@@ -205,6 +175,7 @@ class RaynaBackgroundLocationReceiver : BroadcastReceiver() {
                 .putBoolean(KEY_ENABLED, false)
                 .remove(KEY_SYNC_TOKEN)
                 .apply()
+            RaynaBackgroundLocationService.stop(context)
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
             try {
                 lm.removeUpdates(buildPendingIntent(context))

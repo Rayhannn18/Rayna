@@ -80,6 +80,7 @@ class FullScreenImagePage extends StatelessWidget {
     return Image.network(
       imageUrl,
       fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
         return const Center(

@@ -99,6 +99,7 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
         return Image.memory(
           bytes,
           fit: fit,
+          filterQuality: FilterQuality.high,
           errorBuilder: (context, error, stackTrace) => const SizedBox(
             height: 180,
             child: Center(
@@ -125,6 +126,7 @@ class _MomentsPageState extends ConsumerState<MomentsPage> {
     return Image.network(
       url,
       fit: fit,
+      filterQuality: FilterQuality.high,
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
         return const SizedBox(
