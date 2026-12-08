@@ -86,6 +86,7 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.rayhan.rayna.ACTION_BG_LOCATION" />
+                <action android:name="com.rayhan.rayna.ACTION_BG_HEARTBEAT" />
                 <action android:name="com.rayhan.rayna.ACTION_RESTART_SERVICE" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

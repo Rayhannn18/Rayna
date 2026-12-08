@@ -193,17 +193,6 @@ service cloud.firestore {
         allow create, update: if pairMember(pairId) && owner(uid);
         allow delete: if pairMember(pairId) && owner(uid);
       }
-
-      match /mapReactions/{reactionId} {
-        allow read: if pairMember(pairId);
-        allow create: if pairMember(pairId)
-          && request.resource.data.senderId == request.auth.uid
-          && request.resource.data.emoji is string
-          && request.resource.data.emoji.size() > 0;
-        allow update: if false;
-        allow delete: if pairMember(pairId)
-          && resource.data.senderId == request.auth.uid;
-      }
     }
 
     match /users/{uid}/devices/{deviceId} {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -16,6 +17,30 @@ class UserAvatar extends StatelessWidget {
     this.borderWidth = 0.0,
     this.backgroundColor,
   });
+
+  /// Caches decoded base64 data URIs so 60 FPS map animations never re-decode
+  /// or flicker `Image.memory` on rebuilds.
+  static final Map<String, Uint8List> _base64BytesCache = {};
+  static const int _maxCacheEntries = 20;
+
+  static Uint8List? _decodeCachedBase64(String dataUri) {
+    final cached = _base64BytesCache[dataUri];
+    if (cached != null) return cached;
+    try {
+      final commaIndex = dataUri.indexOf(',');
+      final base64Str = commaIndex != -1
+          ? dataUri.substring(commaIndex + 1)
+          : dataUri;
+      final bytes = base64Decode(base64Str);
+      if (_base64BytesCache.length >= _maxCacheEntries) {
+        _base64BytesCache.remove(_base64BytesCache.keys.first);
+      }
+      _base64BytesCache[dataUri] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
 
   final String? photoUrl;
   final String name;
@@ -38,20 +63,18 @@ class UserAvatar extends StatelessWidget {
 
     if (photoUrl != null && photoUrl!.isNotEmpty) {
       if (photoUrl!.startsWith('data:image')) {
-        try {
-          final commaIndex = photoUrl!.indexOf(',');
-          final base64Str = commaIndex != -1
-              ? photoUrl!.substring(commaIndex + 1)
-              : photoUrl!;
-          final bytes = base64Decode(base64Str);
+        final bytes = _decodeCachedBase64(photoUrl!);
+        if (bytes != null) {
           avatarContent = Image.memory(
             bytes,
             fit: BoxFit.cover,
             width: radius * 2,
             height: radius * 2,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
             errorBuilder: (_, _, _) => _buildInitials(initial),
           );
-        } catch (_) {
+        } else {
           avatarContent = _buildInitials(initial);
         }
       } else {
@@ -60,6 +83,8 @@ class UserAvatar extends StatelessWidget {
           fit: BoxFit.cover,
           width: radius * 2,
           height: radius * 2,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
           errorBuilder: (_, _, _) => _buildInitials(initial),
         );
       }

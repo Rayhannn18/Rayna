@@ -98,6 +98,13 @@ class RaynaBackgroundLocationService : Service() {
             return START_NOT_STICKY
         }
 
+        // If "Allow all the time" is granted, switch to silent receiver mode with zero notification
+        if (RaynaBackgroundLocationReceiver.hasBackgroundLocationPermission(this)) {
+            RaynaBackgroundLocationReceiver.start(applicationContext)
+            stopTrackingAndSelf()
+            return START_NOT_STICKY
+        }
+
         try {
             val notification = buildSilentNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

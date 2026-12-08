@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rayna_app/core/notifications/notification_action_handler.dart';
 import 'package:rayna_app/features/map/services/location_service.dart';
-import 'package:rayna_app/features/map/services/map_reaction_service.dart';
 import 'package:rayna_app/features/moments/data/moments_service.dart';
 
 void main() {
@@ -137,85 +136,6 @@ void main() {
         accuracyMeters: 8.0,
       );
       expect(accepted, isTrue);
-    });
-  });
-
-  group('MapReactionService & Expiry Filtering', () {
-    test('contains all 12 required map reaction emojis', () {
-      expect(MapReactionEmojis.all.length, 12);
-      expect(
-        MapReactionEmojis.all,
-        containsAll([
-          '❤️',
-          '😂',
-          '😍',
-          '😘',
-          '🥺',
-          '😭',
-          '😡',
-          '👍',
-          '👋',
-          '🔥',
-          '🎉',
-          '🥰',
-        ]),
-      );
-    });
-
-    test('filters out expired, pre-session, and already-shown reactions', () {
-      final sessionStart = DateTime(2026, 12, 1, 10, 0, 0);
-      final now = DateTime(2026, 12, 1, 10, 0, 10);
-
-      final events = [
-        // Expired
-        MapReactionEvent(
-          id: 'expired',
-          senderId: 'u2',
-          receiverId: 'u1',
-          emoji: '❤️',
-          senderName: 'Partner',
-          createdAt: sessionStart.add(const Duration(seconds: 1)),
-          expiresAt: now.subtract(const Duration(seconds: 1)),
-        ),
-        // Created way before map opened
-        MapReactionEvent(
-          id: 'old',
-          senderId: 'u2',
-          receiverId: 'u1',
-          emoji: '😂',
-          senderName: 'Partner',
-          createdAt: sessionStart.subtract(const Duration(seconds: 30)),
-          expiresAt: now.add(const Duration(seconds: 10)),
-        ),
-        // Already shown
-        MapReactionEvent(
-          id: 'shown',
-          senderId: 'u2',
-          receiverId: 'u1',
-          emoji: '🔥',
-          senderName: 'Partner',
-          createdAt: sessionStart.add(const Duration(seconds: 3)),
-          expiresAt: now.add(const Duration(seconds: 10)),
-        ),
-        // Fresh & active
-        MapReactionEvent(
-          id: 'fresh',
-          senderId: 'u2',
-          receiverId: 'u1',
-          emoji: '🥰',
-          senderName: 'Partner',
-          createdAt: sessionStart.add(const Duration(seconds: 5)),
-          expiresAt: now.add(const Duration(seconds: 10)),
-        ),
-      ];
-
-      final filtered = MapReactionEvent.filterFresh(
-        events: events,
-        now: now,
-        sessionStartedAt: sessionStart,
-        alreadyShownIds: {'shown'},
-      );
-      expect(filtered.map((e) => e.id).toList(), ['fresh']);
     });
   });
 
