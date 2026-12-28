@@ -28,6 +28,11 @@ class MoodService {
   CollectionReference<Map<String, dynamic>> _historyCollection(String pairId) =>
       _db.collection('pairs').doc(pairId).collection('moodHistory');
 
+  CollectionReference<Map<String, dynamic>> _responsesCollection(
+    String pairId,
+    String historyId,
+  ) => _historyCollection(pairId).doc(historyId).collection('responses');
+
   /// Updates current user's mood in `pairs/{pairId}/moods/{uid}` AND appends a
   /// permanent check-in record in `pairs/{pairId}/moodHistory/{historyId}`
   /// atomically using a Firestore [WriteBatch].
@@ -192,6 +197,90 @@ class MoodService {
     final ownerUid = snapshot.data()?['uid'] as String?;
     if (ownerUid != uid) {
       throw const MoodException('You can only delete your own mood history.');
+    }
+
+    await docRef.delete();
+  }
+
+  /// Real-time stream of replies/comments for a specific mood history entry,
+  /// ordered oldest to newest like a conversation thread.
+  Stream<QuerySnapshot<Map<String, dynamic>>> responsesStream({
+    required String pairId,
+    required String historyId,
+  }) {
+    return _responsesCollection(
+      pairId,
+      historyId,
+    ).orderBy('createdAt', descending: false).snapshots();
+  }
+
+  /// Adds a reply/comment to `pairs/{pairId}/moodHistory/{historyId}/responses`.
+  Future<String> addMoodResponse({
+    required String pairId,
+    required String historyId,
+    required String message,
+    String? targetUid,
+    String? displayName,
+  }) async {
+    final cleanPairId = pairId.trim();
+    final cleanHistoryId = historyId.trim();
+    if (cleanPairId.isEmpty || cleanHistoryId.isEmpty) {
+      throw const MoodException('Invalid mood entry.');
+    }
+
+    final validationError = Validators.moodReply(message);
+    if (validationError != null) {
+      throw MoodException(validationError);
+    }
+
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const MoodException('Please sign in to reply to a mood.');
+    }
+
+    final uid = user.uid;
+    final trimmedName = (displayName ?? user.displayName ?? '').trim();
+    final resolvedName = trimmedName.isNotEmpty ? trimmedName : 'You';
+    final trimmedMessage = message.trim();
+
+    final responseRef = _responsesCollection(cleanPairId, cleanHistoryId).doc();
+    await responseRef.set({
+      'uid': uid,
+      'displayName': resolvedName,
+      'message': trimmedMessage,
+      'type': 'comment',
+      'moodHistoryId': cleanHistoryId,
+      'targetUid': (targetUid ?? '').trim(),
+      'pairId': cleanPairId,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    PushRelayService.notify(
+      type: 'mood_response',
+      pairId: cleanPairId,
+      moodHistoryId: cleanHistoryId,
+      eventId: 'mresp_${responseRef.id}',
+      title: 'Rayna · Mood Reply',
+      body: '$resolvedName: $trimmedMessage',
+    );
+
+    return responseRef.id;
+  }
+
+  /// Deletes a single reply/comment belonging to the signed-in user.
+  Future<void> deleteMoodResponse({
+    required String pairId,
+    required String historyId,
+    required String responseId,
+  }) async {
+    final uid = _uid;
+    final docRef = _responsesCollection(pairId, historyId).doc(responseId);
+    final snapshot = await docRef.get();
+    if (!snapshot.exists) return;
+
+    final ownerUid = snapshot.data()?['uid'] as String?;
+    if (ownerUid != uid) {
+      throw const MoodException('You can only delete your own reply.');
     }
 
     await docRef.delete();

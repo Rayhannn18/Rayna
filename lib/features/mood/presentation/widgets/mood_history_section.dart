@@ -195,21 +195,25 @@ class MoodHistorySection extends ConsumerWidget {
                       padding: EdgeInsets.only(
                         bottom: index == entries.length - 1 ? 0 : 10,
                       ),
-                      child: MoodHistoryCard(
+                      child: _MoodHistoryCardWithReplies(
                         key: ValueKey(entry.id),
+                        pairId: activePairId,
                         entry: entry,
                         currentUid: currentUid,
-                        onTap: () => showMoodHistoryDetailSheet(
-                          context: context,
-                          entry: entry,
-                          currentUid: currentUid,
-                          onRequestDelete: () => _confirmAndDelete(
-                            context: context,
-                            ref: ref,
-                            pairId: activePairId,
-                            entry: entry,
-                          ),
-                        ),
+                        onOpenDetail: ({required bool autoFocusReply}) =>
+                            showMoodHistoryDetailSheet(
+                              context: context,
+                              pairId: activePairId,
+                              entry: entry,
+                              currentUid: currentUid,
+                              autoFocusReply: autoFocusReply,
+                              onRequestDelete: () => _confirmAndDelete(
+                                context: context,
+                                ref: ref,
+                                pairId: activePairId,
+                                entry: entry,
+                              ),
+                            ),
                         onDelete: () => _confirmAndDelete(
                           context: context,
                           ref: ref,
@@ -288,6 +292,46 @@ class MoodHistorySection extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _MoodHistoryCardWithReplies extends ConsumerWidget {
+  const _MoodHistoryCardWithReplies({
+    super.key,
+    required this.pairId,
+    required this.entry,
+    required this.currentUid,
+    required this.onOpenDetail,
+    required this.onDelete,
+  });
+
+  final String pairId;
+  final MoodHistoryEntry entry;
+  final String? currentUid;
+  final void Function({required bool autoFocusReply}) onOpenDetail;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final responses =
+        ref
+            .watch(moodResponsesProvider((pairId: pairId, historyId: entry.id)))
+            .valueOrNull ??
+        const [];
+    final latest = responses.isNotEmpty ? responses.last : null;
+    final latestPreview = latest != null
+        ? '${latest.resolvedAuthorName(currentUid: currentUid)}: ${latest.message}'
+        : null;
+
+    return MoodHistoryCard(
+      entry: entry,
+      currentUid: currentUid,
+      replyCount: responses.length,
+      latestReplyPreview: latestPreview,
+      onTap: () => onOpenDetail(autoFocusReply: false),
+      onReplyTap: () => onOpenDetail(autoFocusReply: true),
+      onDelete: onDelete,
     );
   }
 }

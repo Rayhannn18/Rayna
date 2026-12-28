@@ -8,6 +8,7 @@ class Validators {
   static const int messageMaxLength = 1000;
   static const int captionMaxLength = 500;
   static const int moodNoteMaxLength = 300;
+  static const int moodReplyMaxLength = 500;
 
   static const List<String> allowedMoods = [
     'Happy',
@@ -95,6 +96,15 @@ class Validators {
     final text = value?.trim() ?? '';
     if (text.length > moodNoteMaxLength) {
       return 'Mood note must be $moodNoteMaxLength characters or less.';
+    }
+    return null;
+  }
+
+  static String? moodReply(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return 'Reply cannot be empty.';
+    if (text.length > moodReplyMaxLength) {
+      return 'Reply must be $moodReplyMaxLength characters or less.';
     }
     return null;
   }

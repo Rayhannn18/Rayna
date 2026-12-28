@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rayna_app/core/validation/validators.dart';
 import 'package:rayna_app/features/mood/data/mood_config.dart';
 import 'package:rayna_app/features/mood/data/mood_history_model.dart';
+import 'package:rayna_app/features/mood/data/mood_response_model.dart';
 import 'package:rayna_app/features/mood/presentation/widgets/mood_history_card.dart';
 import 'package:rayna_app/features/mood/presentation/widgets/mood_history_filter.dart';
 import 'package:rayna_app/features/mood/providers/mood_providers.dart';
@@ -246,6 +248,80 @@ void main() {
       await tester.tap(find.text('All'));
       await tester.pumpAndSettle();
       expect(current, equals(MoodHistoryFilter.all));
+    });
+
+    testWidgets(
+      'MoodHistoryCard displays reply count, preview, and triggers onReplyTap',
+      (tester) async {
+        var replyTapped = false;
+        final entry = MoodHistoryEntry(
+          id: 'hist_reply_1',
+          uid: 'uid_partner',
+          displayName: 'Nadia',
+          mood: 'Missing You',
+          category: 'Neutral',
+          emoji: '🥺',
+          note: 'Kangen banget',
+          createdAt: DateTime(2026, 11, 23, 20, 15),
+          pairId: 'pair_1',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MoodHistoryCard(
+                entry: entry,
+                currentUid: 'uid_me',
+                replyCount: 2,
+                latestReplyPreview: 'Rayhan: Sama aku juga kangen!',
+                onTap: () {},
+                onReplyTap: () => replyTapped = true,
+                onDelete: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Rayhan: Sama aku juga kangen!'), findsOneWidget);
+        expect(find.text('2 Balasan'), findsOneWidget);
+
+        await tester.tap(find.text('2 Balasan'));
+        await tester.pumpAndSettle();
+        expect(replyTapped, isTrue);
+      },
+    );
+  });
+
+  group('MoodResponse model & validation', () {
+    test('parses MoodResponse map and resolves author/ownership', () {
+      final resp = MoodResponse.fromMap(
+        id: 'resp_1',
+        data: {
+          'uid': 'uid_me',
+          'displayName': 'Rayhan',
+          'message': 'Semangat ya sayang!',
+          'moodHistoryId': 'hist_1',
+          'pairId': 'pair_1',
+          'createdAt': DateTime(2026, 11, 23, 20, 30),
+        },
+      );
+
+      expect(resp.id, equals('resp_1'));
+      expect(resp.message, equals('Semangat ya sayang!'));
+      expect(resp.isOwnedBy('uid_me'), isTrue);
+      expect(resp.isOwnedBy('uid_partner'), isFalse);
+      expect(resp.resolvedAuthorName(currentUid: 'uid_me'), equals('Rayhan'));
+      expect(resp.formattedTime(), equals('8:30 PM'));
+    });
+
+    test('Validators.moodReply enforces non-empty and max length', () {
+      expect(Validators.moodReply('   '), isNotNull);
+      expect(Validators.moodReply('Semangat terus!'), isNull);
+      expect(
+        Validators.moodReply('a' * (Validators.moodReplyMaxLength + 1)),
+        isNotNull,
+      );
     });
   });
 }

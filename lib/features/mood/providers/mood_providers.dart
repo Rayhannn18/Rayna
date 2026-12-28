@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/providers/auth_providers.dart';
 import '../data/mood_history_model.dart';
+import '../data/mood_response_model.dart';
 import '../data/mood_service.dart';
 
 /// Filter modes for the Mood History list.
@@ -118,5 +119,20 @@ final filteredMoodHistoryProvider =
               filter: filter,
               currentUid: currentUid,
             ),
+          );
+    });
+
+/// Real-time replies/comments for a specific mood history entry.
+final moodResponsesProvider =
+    StreamProvider.family<
+      List<MoodResponse>,
+      ({String pairId, String historyId})
+    >((ref, args) {
+      return ref
+          .watch(moodServiceProvider)
+          .responsesStream(pairId: args.pairId, historyId: args.historyId)
+          .map(
+            (snapshot) =>
+                snapshot.docs.map(MoodResponse.fromFirestore).toList(),
           );
     });
